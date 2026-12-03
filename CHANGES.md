@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## v1.6.0
 
 - **Test runners write straight to the terminal**: the bash, xunit, go, junit5, JavaScript and TypeScript node-test, pytest, rspec and rust runners start their test runner through `gherclj.framework/run-process!`, which inherits gherclj's stdin, stdout and stderr. Previously `clojure.java.shell/sh` captured the output and printed it only after the runner exited. Results now stream as the runner produces them, and runners that color at a terminal (node, pytest, go, …) now do. When gherclj's own output is piped (CI, agents), the runner sees the pipe and stays plain. The exception thrown on failure keeps its message and `:exit` (and `:file`), but no longer carries `:stderr`, which went to the terminal.
 
