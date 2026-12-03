@@ -1,6 +1,5 @@
 (ns gherclj.frameworks.ruby.rspec
-  (:require [clojure.java.shell :as shell]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [gherclj.framework :as fw]))
 
 (defonce file-setup-registry (atom {}))
@@ -105,12 +104,7 @@
   (let [output-dir (or (:output-dir config) "target/gherclj/generated")
         opts       (or (:framework-opts config) [])
         cmd        (concat ["bundle" "exec" "rspec" "--tty"] opts [output-dir])
-        {:keys [exit out err]} (apply shell/sh cmd)]
-    (when (seq out)
-      (print out))
-    (when (seq err)
-      (binding [*out* *err*]
-        (print err)))
+        exit (fw/run-process! cmd)]
     (when-not (zero? exit)
-      (throw (ex-info "rspec failed" {:exit exit :stderr err})))
+      (throw (ex-info "rspec failed" {:exit exit})))
     0))

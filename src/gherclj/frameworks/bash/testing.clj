@@ -1,6 +1,5 @@
 (ns gherclj.frameworks.bash.testing
   (:require [clojure.java.io :as io]
-            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gherclj.core :as core]
             [gherclj.framework :as fw]))
@@ -136,12 +135,7 @@
                         (sort-by #(.getPath %))
                         (map str))]
     (doseq [test-file test-files]
-      (let [{:keys [exit out err]} (apply shell/sh (concat ["bash" test-file] opts))]
-        (when (seq out)
-          (print out))
-        (when (seq err)
-          (binding [*out* *err*]
-            (print err)))
+      (let [exit (fw/run-process! (concat ["bash" test-file] opts))]
         (when-not (zero? exit)
-          (throw (ex-info "bash test failed" {:exit exit :stderr err :file test-file})))))
+          (throw (ex-info "bash test failed" {:exit exit :file test-file})))))
     0))

@@ -1,6 +1,5 @@
 (ns gherclj.frameworks.csharp.xunit
   (:require [clojure.java.io :as io]
-            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gherclj.core :as core]
             [gherclj.framework :as fw]))
@@ -181,12 +180,7 @@
     (io/make-parents project-file)
     (spit project-file (generate-csproj output-dir used-nses))
     (let [cmd (concat ["dotnet" "test" (str project-file) "--nologo"] opts)
-          {:keys [exit out err]} (apply shell/sh cmd)]
-      (when (seq out)
-        (print out))
-      (when (seq err)
-        (binding [*out* *err*]
-          (print err)))
+          exit (fw/run-process! cmd)]
       (when-not (zero? exit)
-        (throw (ex-info "dotnet test failed" {:exit exit :stderr err})))
+        (throw (ex-info "dotnet test failed" {:exit exit})))
       0)))

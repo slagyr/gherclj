@@ -3,8 +3,7 @@
    `@Test` methods per scenario. Generated tests live in package `airlock`,
    matching the directory layout the pipeline writes into
    (`<output-dir>/airlock/<ClassName>Test.java`)."
-  (:require [clojure.java.shell :as shell]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [gherclj.framework :as fw]
             [gherclj.core :as core]))
 
@@ -182,12 +181,7 @@
   [config]
   (let [opts (or (:framework-opts config) [])
         cmd  (concat ["mvn" "test"] opts)
-        {:keys [exit out err]} (apply shell/sh cmd)]
-    (when (seq out)
-      (print out))
-    (when (seq err)
-      (binding [*out* *err*]
-        (print err)))
+        exit (fw/run-process! cmd)]
     (when-not (zero? exit)
-      (throw (ex-info "mvn test failed" {:exit exit :stderr err})))
+      (throw (ex-info "mvn test failed" {:exit exit})))
     0))

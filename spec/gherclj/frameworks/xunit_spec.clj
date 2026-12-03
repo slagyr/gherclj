@@ -9,6 +9,21 @@
 (xunit/project-reference! "lib/SampleApp.csproj")
 (xunit/scenario-setup! "var subject = new SampleAppSteps();")
 
+(defn- with-output-files
+  "Write files (relative path -> content) under a fresh generated dir, call
+   (f output-dir), then delete the whole tmp dir."
+  [dir-name files f]
+  (let [tmp-dir (io/file (System/getProperty "java.io.tmpdir") dir-name)
+        output-dir (io/file tmp-dir "generated")]
+    (doseq [[path content] files]
+      (io/make-parents (io/file output-dir path))
+      (spit (io/file output-dir path) content))
+    (try
+      (f output-dir)
+      (finally
+        (doseq [file (reverse (file-seq tmp-dir))]
+          (.delete file))))))
+
 (describe "xUnit framework"
 
   (context "generate-preamble"
@@ -76,9 +91,9 @@
         (io/make-parents test-file)
         (spit test-file "public class A {}")
         (try
-          (with-redefs [clojure.java.shell/sh (fn [& args]
+          (with-redefs [fw/run-process! (fn [args]
                                                 (reset! captured args)
-                                                {:exit 0 :out "" :err ""})]
+                                                0)]
             (fw/run-specs {:framework :csharp/xunit
                            :output-dir (str output-dir)
                            :_used-nses ['gherclj.frameworks.csharp.xunit-spec]}))
@@ -90,24 +105,18 @@
             (.delete output-dir)
             (.delete (io/file tmp-dir))))))
 
-    (it "prints dotnet stdout and stderr"
-      (let [tmp-dir (str (System/getProperty "java.io.tmpdir") "/gherclj-csharp-framework-stdout")
-            output-dir (io/file tmp-dir "generated")
-            test-file (io/file output-dir "a_test.cs")
-            stdout (with-out-str
-                     (io/make-parents test-file)
-                     (spit test-file "public class A {}")
-                     (try
-                       (with-redefs [clojure.java.shell/sh (fn [& _]
-                                                             {:exit 0 :out "ok\n" :err "warnings\n"})]
-                         (binding [*err* *out*]
-                           (fw/run-specs {:framework :csharp/xunit
-                                          :output-dir (str output-dir)
-                                          :_used-nses ['gherclj.frameworks.csharp.xunit-spec]})))
-                       (finally
-                         (.delete test-file)
-                         (.delete (io/file output-dir "gherclj.generated.csproj"))
-                         (.delete output-dir)
-                         (.delete (io/file tmp-dir)))))]
-        (should (str/includes? stdout "ok\n"))
-        (should (str/includes? stdout "warnings\n"))))))
+    (it "returns 0 when dotnet test passes"
+      (with-output-files "gherclj-csharp-framework-exit" {"a_test.cs" "public class A {}"}
+        (fn [output-dir]
+          (should= 0 (with-redefs [fw/run-process! (constantly 0)]
+                       (fw/run-specs {:framework :csharp/xunit :output-dir (str output-dir) :_used-nses ['gherclj.frameworks.csharp.xunit-spec]}))))))
+
+    (it "throws with the exit code when dotnet test fails"
+      (with-output-files "gherclj-csharp-framework-exit" {"a_test.cs" "public class A {}"}
+        (fn [output-dir]
+          (let [e (try (with-redefs [fw/run-process! (constantly 1)]
+                         (fw/run-specs {:framework :csharp/xunit :output-dir (str output-dir) :_used-nses ['gherclj.frameworks.csharp.xunit-spec]}))
+                       nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+            (should= "dotnet test failed" (ex-message e))
+            (should= 1 (:exit (ex-data e)))))))))

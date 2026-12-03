@@ -1,6 +1,5 @@
 (ns gherclj.frameworks.typescript.node-test
   (:require [clojure.java.io :as io]
-            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gherclj.core]
             [gherclj.framework :as fw]))
@@ -141,12 +140,7 @@
                         (map str))
         opts (or (:framework-opts config) [])
         cmd (concat ["npx" "tsx" "--test"] opts test-files)
-        {:keys [exit out err]} (apply shell/sh cmd)]
-    (when (seq out)
-      (print out))
-    (when (seq err)
-      (binding [*out* *err*]
-        (print err)))
+        exit (fw/run-process! cmd)]
     (when-not (zero? exit)
-      (throw (ex-info "tsx failed" {:exit exit :stderr err})))
+      (throw (ex-info "tsx failed" {:exit exit})))
     0))

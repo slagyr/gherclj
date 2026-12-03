@@ -1,0 +1,44 @@
+(ns gherclj.frameworks.python.pytest-spec
+  (:require [gherclj.framework :as fw]
+            [gherclj.frameworks.python.pytest]
+            [speclj.core :refer :all]))
+
+(def config {:framework :python/pytest :output-dir "tmp/generated"})
+
+(describe "pytest framework"
+
+  (context "run-specs"
+
+    (it "runs python -m pytest against the output directory, passthrough options first"
+      (let [captured (atom nil)]
+        (with-redefs [fw/run-process! (fn [cmd] (reset! captured cmd) 0)]
+          (fw/run-specs (assoc config :framework-opts ["-q"])))
+        (should= ["-m" "pytest" "-q" "tmp/generated"] (rest @captured))))
+
+    (it "falls back to the next interpreter when one cannot be started"
+      (let [tried (atom [])]
+        (with-redefs [fw/run-process! (fn [cmd]
+                                        (swap! tried conj (first cmd))
+                                        (if (= "python3" (first cmd))
+                                          0
+                                          (throw (java.io.IOException. "not found"))))]
+          (should= 0 (fw/run-specs config)))
+        (should= "python3" (last @tried))
+        (should= "python" (last (butlast @tried)))))
+
+    (it "throws IOException when no interpreter can be started"
+      (with-redefs [fw/run-process! (fn [_] (throw (java.io.IOException. "not found")))]
+        (should-throw java.io.IOException "No Python interpreter found"
+          (fw/run-specs config))))
+
+    (it "returns 0 when pytest passes"
+      (should= 0 (with-redefs [fw/run-process! (constantly 0)]
+                   (fw/run-specs config))))
+
+    (it "throws with the exit code when pytest fails"
+      (let [e (try (with-redefs [fw/run-process! (constantly 1)]
+                     (fw/run-specs config))
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (should= "pytest failed" (ex-message e))
+        (should= 1 (:exit (ex-data e)))))))

@@ -7,6 +7,21 @@
 
 (rust/scenario-setup! "let mut subject = sample_app::SampleAppSteps::new();")
 
+(defn- with-output-files
+  "Write files (relative path -> content) under a fresh generated dir, call
+   (f output-dir), then delete the whole tmp dir."
+  [dir-name files f]
+  (let [tmp-dir (io/file (System/getProperty "java.io.tmpdir") dir-name)
+        output-dir (io/file tmp-dir "generated")]
+    (doseq [[path content] files]
+      (io/make-parents (io/file output-dir path))
+      (spit (io/file output-dir path) content))
+    (try
+      (f output-dir)
+      (finally
+        (doseq [file (reverse (file-seq tmp-dir))]
+          (.delete file))))))
+
 (describe "Rust rustc-test framework"
 
   (context "generate-preamble"
@@ -76,9 +91,9 @@
         (spit a-test "#[test] fn a() {}")
         (spit b-test "#[test] fn b() {}")
         (try
-          (with-redefs [clojure.java.shell/sh (fn [& args]
+          (with-redefs [fw/run-process! (fn [args]
                                                 (swap! captured conj args)
-                                                {:exit 0 :out "" :err ""})]
+                                                0)]
             (fw/run-specs {:framework :rust/rustc-test
                            :output-dir (str output-dir)
                            :rust-target-dir (str target-dir)}))
@@ -95,28 +110,30 @@
             (.delete target-dir)
             (.delete (io/file tmp-dir))))))
 
-    (it "prints rustc test stdout and stderr"
-      (let [tmp-dir (str (System/getProperty "java.io.tmpdir") "/gherclj-rust-framework-stdout")
-            output-dir (io/file tmp-dir "generated")
-            target-dir (io/file tmp-dir "target")
-            a-test (io/file output-dir "a_test.rs")
-            stdout (with-out-str
-                     (io/make-parents a-test)
-                     (spit a-test "#[test] fn a() {}")
-                     (try
-                       (with-redefs [clojure.java.shell/sh (fn [& args]
-                                                             (if (= "rustc" (first args))
-                                                               {:exit 0 :out "" :err ""}
-                                                               {:exit 0 :out "ok\n" :err "warnings\n"}))]
-                         (binding [*err* *out*]
-                           (fw/run-specs {:framework :rust/rustc-test
-                                          :output-dir (str output-dir)
-                                          :rust-target-dir (str target-dir)})))
-                       (finally
-                         (.delete a-test)
-                         (.delete (io/file target-dir "a_test"))
-                         (.delete output-dir)
-                         (.delete target-dir)
-                         (.delete (io/file tmp-dir)))))]
-        (should (str/includes? stdout "ok\n"))
-        (should (str/includes? stdout "warnings\n"))))))
+    (it "returns 0 when each Rust test compiles and passes"
+      (with-output-files "gherclj-rust-framework-exit" {"a_test.rs" "#[test] fn a() {}"}
+        (fn [output-dir]
+          (should= 0 (with-redefs [fw/run-process! (constantly 0)]
+                       (fw/run-specs {:framework :rust/rustc-test :output-dir (str output-dir) :rust-target-dir (str (io/file output-dir "target"))}))))))
+
+    (it "throws with the exit code and file when rustc fails"
+      (with-output-files "gherclj-rust-framework-exit" {"a_test.rs" "#[test] fn a() {}"}
+        (fn [output-dir]
+          (let [e (try (with-redefs [fw/run-process! (constantly 1)]
+                         (fw/run-specs {:framework :rust/rustc-test :output-dir (str output-dir) :rust-target-dir (str (io/file output-dir "target"))}))
+                       nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+            (should= "rustc failed" (ex-message e))
+            (should= 1 (:exit (ex-data e)))
+            (should= (str (io/file output-dir "a_test.rs")) (:file (ex-data e)))))))
+
+    (it "throws with the exit code and file when the Rust test binary fails"
+      (with-output-files "gherclj-rust-framework-exit" {"a_test.rs" "#[test] fn a() {}"}
+        (fn [output-dir]
+          (let [e (try (with-redefs [fw/run-process! (fn [cmd] (if (= "rustc" (first cmd)) 0 101))]
+                         (fw/run-specs {:framework :rust/rustc-test :output-dir (str output-dir) :rust-target-dir (str (io/file output-dir "target"))}))
+                       nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+            (should= "rust test binary failed" (ex-message e))
+            (should= 101 (:exit (ex-data e)))
+            (should= (str (io/file output-dir "a_test.rs")) (:file (ex-data e)))))))))

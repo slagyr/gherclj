@@ -23,3 +23,17 @@
 (defmulti run-specs
   "Execute generated spec files."
   (fn [config] (:framework config)))
+
+(defn run-process!
+  "Run cmd (a seq of strings) with this process's stdin, stdout and stderr,
+   wait for it, and return its exit code. Because the runner writes straight to
+   the terminal, its output streams as it runs and it can choose color itself;
+   when gherclj's own output is piped, so is the runner's. Throws IOException
+   when the executable cannot be started."
+  [cmd]
+  (flush)
+  (binding [*out* *err*] (flush))
+  (-> (ProcessBuilder. ^java.util.List (mapv str cmd))
+      (.inheritIO)
+      (.start)
+      (.waitFor)))

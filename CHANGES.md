@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Test runners write straight to the terminal**: the bash, xunit, go, junit5, JavaScript and TypeScript node-test, pytest, rspec and rust runners start their test runner through `gherclj.framework/run-process!`, which inherits gherclj's stdin, stdout and stderr. Previously `clojure.java.shell/sh` captured the output and printed it only after the runner exited. Results now stream as the runner produces them, and runners that color at a terminal (node, pytest, go, …) now do. When gherclj's own output is piped (CI, agents), the runner sees the pipe and stays plain. The exception thrown on failure keeps its message and `:exit` (and `:file`), but no longer carries `:stderr`, which went to the terminal.
+
 ## v1.5.0
 
 - **Outline placeholders reach data tables and doc strings**: `expand-outline` substitutes `<placeholder>` in a step's data table (headers and row cells) and doc-string, not only in its `:text`. Previously a table cell such as `| stop-reason | <expected> |` compared against the literal `<expected>`, and a step definition could not fix it downstream because the expanded scenario carries no example row. Outline *titles* still keep their placeholders (unchanged). Covered by `features/parsing/scenario_outline.feature`.

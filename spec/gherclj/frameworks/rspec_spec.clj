@@ -65,17 +65,20 @@
 
     (it "executes bundle exec rspec with tty against the output directory"
       (let [captured (atom nil)]
-        (with-redefs [clojure.java.shell/sh (fn [& args]
+        (with-redefs [fw/run-process! (fn [args]
                                               (reset! captured args)
-                                              {:exit 0 :out "" :err ""})]
+                                              0)]
           (fw/run-specs {:framework :ruby/rspec :output-dir "tmp/generated"}))
         (should= ["bundle" "exec" "rspec" "--tty" "tmp/generated"] @captured)))
 
-    (it "prints rspec stdout and stderr"
-      (let [stdout (with-out-str
-                     (with-redefs [clojure.java.shell/sh (fn [& _]
-                                                           {:exit 0 :out "..\nFinished\n" :err "warnings\n"})]
-                       (binding [*err* *out*]
-                         (fw/run-specs {:framework :ruby/rspec :output-dir "tmp/generated"}))))]
-        (should (str/includes? stdout "..\nFinished\n"))
-        (should (str/includes? stdout "warnings\n"))))))
+    (it "returns 0 when rspec passes"
+      (should= 0 (with-redefs [fw/run-process! (constantly 0)]
+                   (fw/run-specs {:framework :ruby/rspec :output-dir "tmp/generated"}))))
+
+    (it "throws with the exit code when rspec fails"
+      (let [e (try (with-redefs [fw/run-process! (constantly 1)]
+                     (fw/run-specs {:framework :ruby/rspec :output-dir "tmp/generated"}))
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (should= "rspec failed" (ex-message e))
+        (should= 1 (:exit (ex-data e)))))))

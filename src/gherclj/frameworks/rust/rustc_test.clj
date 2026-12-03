@@ -1,6 +1,5 @@
 (ns gherclj.frameworks.rust.rustc-test
   (:require [clojure.java.io :as io]
-            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gherclj.core :as core]
             [gherclj.framework :as fw]))
@@ -132,20 +131,10 @@
     (doseq [test-file test-files]
       (let [binary (binary-path target-dir test-file)
             compile-cmd ["rustc" "--edition=2021" "--test" test-file "-o" binary]
-            {:keys [exit out err]} (apply shell/sh compile-cmd)]
-        (when (seq out)
-          (print out))
-        (when (seq err)
-          (binding [*out* *err*]
-            (print err)))
+            exit (fw/run-process! compile-cmd)]
         (when-not (zero? exit)
-          (throw (ex-info "rustc failed" {:exit exit :stderr err :file test-file})))
-        (let [{run-exit :exit run-out :out run-err :err} (apply shell/sh (concat [binary] opts))]
-          (when (seq run-out)
-            (print run-out))
-          (when (seq run-err)
-            (binding [*out* *err*]
-              (print run-err)))
+          (throw (ex-info "rustc failed" {:exit exit :file test-file})))
+        (let [run-exit (fw/run-process! (concat [binary] opts))]
           (when-not (zero? run-exit)
-            (throw (ex-info "rust test binary failed" {:exit run-exit :stderr run-err :file test-file}))))))
+            (throw (ex-info "rust test binary failed" {:exit run-exit :file test-file}))))))
     0))

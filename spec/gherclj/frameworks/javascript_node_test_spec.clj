@@ -77,9 +77,9 @@
         (spit a-test "test('a', () => {})")
         (spit b-test "test('b', () => {})")
         (try
-          (with-redefs [clojure.java.shell/sh (fn [& args]
+          (with-redefs [fw/run-process! (fn [args]
                                                 (reset! captured args)
-                                                {:exit 0 :out "" :err ""})]
+                                                0)]
             (fw/run-specs {:framework :javascript/node-test :output-dir (str output-dir)}))
           (should= ["node" "--test" (str a-test) (str b-test)] @captured)
           (finally
@@ -88,11 +88,14 @@
             (.delete output-dir)
             (.delete (io/file tmp-dir))))))
 
-    (it "prints node test stdout and stderr"
-      (let [stdout (with-out-str
-                     (with-redefs [clojure.java.shell/sh (fn [& _]
-                                                           {:exit 0 :out "ok\n" :err "warnings\n"})]
-                       (binding [*err* *out*]
-                         (fw/run-specs {:framework :javascript/node-test :output-dir "tmp/generated"}))))]
-        (should (str/includes? stdout "ok\n"))
-        (should (str/includes? stdout "warnings\n"))))))
+    (it "returns 0 when node --test passes"
+      (should= 0 (with-redefs [fw/run-process! (constantly 0)]
+                   (fw/run-specs {:framework :javascript/node-test :output-dir "tmp/generated"}))))
+
+    (it "throws with the exit code when node --test fails"
+      (let [e (try (with-redefs [fw/run-process! (constantly 1)]
+                     (fw/run-specs {:framework :javascript/node-test :output-dir "tmp/generated"}))
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (should= "node --test failed" (ex-message e))
+        (should= 1 (:exit (ex-data e)))))))

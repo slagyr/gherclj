@@ -1,11 +1,13 @@
 ---
 # gherclj-2k5q
 title: Process-based runners inherit the terminal, so test output streams live and in color
-status: todo
+status: completed
 type: task
 priority: normal
+tags:
+    - unverified
 created_at: 2026-12-03T22:25:07Z
-updated_at: 2026-12-03T22:25:13Z
+updated_at: 2026-12-03T22:36:22Z
 ---
 
 ## Problem
@@ -37,3 +39,13 @@ The speclj and clojure.test runners run in-process, so they already color (`-c`)
 - A spec of the helper itself runs a real short command (for example `sh -c 'echo out; echo err >&2; exit 3'`) and checks that the helper returns 3. It needs no output capture: output inherited from a spec process goes to the spec's own stdout.
 - By hand, once, in a `:typescript/node-test` project from a terminal: `bb features` prints node's results in color and as each file finishes. Piped through `| cat`, the output has no ANSI codes.
 - `bb spec`, `bb features` and `bb test-all` are green. Note the new behaviour in CHANGES.md under the next version.
+
+## Summary of Changes
+
+- `gherclj.framework/run-process!`: runs a command with inherited stdin/stdout/stderr (`ProcessBuilder.inheritIO`, works under bb and clj), flushes gherclj's own `*out*`/`*err*` first so output stays in order, returns the exit code. Spec: `spec/gherclj/framework_spec.clj` (real `sh -c 'exit 3'`, success, lazy seq argument, missing executable → IOException).
+- All nine runners call it; no `shell/sh` is left in `src/gherclj/frameworks/`. Failure messages, `:exit` and `:file` unchanged; `:stderr` dropped (nothing read it). pytest keeps its interpreter fallback.
+- Runner specs redefine `fw/run-process!`; each checks the command, exit 0 → 0, non-zero → its `ex-info` with `:exit`. New spec files for go, junit5 and pytest, which had none (pytest also covers the fallback).
+- CHANGES.md: Unreleased entry.
+- `bb test-all`: all passed (bb spec 371, clj spec 614, bb/clj features 243 each, features-ct both).
+- Manual check, scratch copy of a `:typescript/node-test` server pointing at this checkout: under a pseudo-terminal (`script`) node's output had 3034 ANSI sequences; piped through `cat`, 0. Timestamped lines arrived in batches during the run (half at 47s, the rest at 58s), not all at exit; node itself reports per file. 681/682 passed; the one failure read `../ios/project.yml`, which the scratch copy lacked, and it streamed node's error then `tsx failed {:exit 1}`.
+- Note: `:ruby/rspec` still passes `--tty` (command unchanged per this bean), so rspec colors even when piped.

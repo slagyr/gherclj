@@ -1,6 +1,5 @@
 (ns gherclj.frameworks.python.pytest
-  (:require [clojure.java.shell :as shell]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [gherclj.framework :as fw]))
 
 (defonce scenario-setup-registry (atom {}))
@@ -105,7 +104,7 @@
 
 (defn- run-pytest [python-exe opts output-dir]
   (let [cmd (concat [python-exe "-m" "pytest"] opts [output-dir])]
-    (apply shell/sh cmd)))
+    (fw/run-process! cmd)))
 
 (defn- python-executables []
   (let [venv-python (str (System/getProperty "user.dir") "/.venv/bin/python")]
@@ -125,12 +124,7 @@
   [config]
   (let [output-dir (or (:output-dir config) "target/gherclj/generated")
         opts (or (:framework-opts config) [])
-        {:keys [exit out err]} (run-pytest-with-fallback opts output-dir)]
-    (when (seq out)
-      (print out))
-    (when (seq err)
-      (binding [*out* *err*]
-        (print err)))
+        exit (run-pytest-with-fallback opts output-dir)]
     (when-not (zero? exit)
-      (throw (ex-info "pytest failed" {:exit exit :stderr err})))
+      (throw (ex-info "pytest failed" {:exit exit})))
     0))

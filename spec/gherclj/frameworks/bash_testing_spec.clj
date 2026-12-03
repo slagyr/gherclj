@@ -10,6 +10,21 @@
 
 (bash/scenario-setup! "subject_new")
 
+(defn- with-output-files
+  "Write files (relative path -> content) under a fresh generated dir, call
+   (f output-dir), then delete the whole tmp dir."
+  [dir-name files f]
+  (let [tmp-dir (io/file (System/getProperty "java.io.tmpdir") dir-name)
+        output-dir (io/file tmp-dir "generated")]
+    (doseq [[path content] files]
+      (io/make-parents (io/file output-dir path))
+      (spit (io/file output-dir path) content))
+    (try
+      (f output-dir)
+      (finally
+        (doseq [file (reverse (file-seq tmp-dir))]
+          (.delete file))))))
+
 (describe "Bash testing framework"
 
   (context "generate-preamble"
@@ -78,9 +93,9 @@
         (spit a-test "#!/usr/bin/env bash")
         (spit b-test "#!/usr/bin/env bash")
         (try
-          (with-redefs [clojure.java.shell/sh (fn [& args]
+          (with-redefs [fw/run-process! (fn [args]
                                                 (swap! captured conj args)
-                                                {:exit 0 :out "" :err ""})]
+                                                0)]
             (reset! captured [])
             (fw/run-specs {:framework :bash/testing :output-dir (str output-dir)}))
           (should= [["bash" (str a-test)]
@@ -92,22 +107,19 @@
             (.delete output-dir)
             (.delete (io/file tmp-dir))))))
 
-    (it "prints bash stdout and stderr"
-      (let [tmp-dir (str (System/getProperty "java.io.tmpdir") "/gherclj-bash-framework-spec-output")
-            output-dir (io/file tmp-dir "generated")
-            test-file (io/file output-dir "a_test.sh")
-            stdout (do
-                     (io/make-parents test-file)
-                     (spit test-file "#!/usr/bin/env bash")
-                     (try
-                       (with-out-str
-                         (with-redefs [clojure.java.shell/sh (fn [& _]
-                                                               {:exit 0 :out "ok\n" :err "warnings\n"})]
-                           (binding [*err* *out*]
-                             (fw/run-specs {:framework :bash/testing :output-dir (str output-dir)}))))
-                       (finally
-                         (.delete test-file)
-                         (.delete output-dir)
-                         (.delete (io/file tmp-dir)))))]
-        (should (str/includes? stdout "ok\n"))
-        (should (str/includes? stdout "warnings\n"))))))
+    (it "returns 0 when every bash test passes"
+      (with-output-files "gherclj-bash-framework-exit" {"a_test.sh" "#!/usr/bin/env bash"}
+        (fn [output-dir]
+          (should= 0 (with-redefs [fw/run-process! (constantly 0)]
+                       (fw/run-specs {:framework :bash/testing :output-dir (str output-dir)}))))))
+
+    (it "throws with the exit code and file when a bash test fails"
+      (with-output-files "gherclj-bash-framework-exit" {"a_test.sh" "#!/usr/bin/env bash"}
+        (fn [output-dir]
+          (let [e (try (with-redefs [fw/run-process! (constantly 1)]
+                         (fw/run-specs {:framework :bash/testing :output-dir (str output-dir)}))
+                       nil
+                       (catch clojure.lang.ExceptionInfo e e))]
+            (should= "bash test failed" (ex-message e))
+            (should= 1 (:exit (ex-data e)))
+            (should= (str (io/file output-dir "a_test.sh")) (:file (ex-data e)))))))))
