@@ -4,10 +4,8 @@ title: Tables reach Go, Java, C#, Rust and Bash helpers as data, not an EDN stri
 status: completed
 type: bug
 priority: normal
-tags:
-    - unverified
 created_at: 2026-12-04T20:50:45Z
-updated_at: 2026-12-04T23:17:30Z
+updated_at: 2026-12-04T23:24:05Z
 ---
 
 ## Problem
