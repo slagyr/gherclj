@@ -1,10 +1,11 @@
 ---
 # gherclj-a680
 title: Tables reach Go, Java, C#, Rust and Bash helpers as data, not an EDN string
-status: draft
+status: todo
 type: bug
+priority: normal
 created_at: 2026-12-04T20:50:45Z
-updated_at: 2026-12-04T20:50:45Z
+updated_at: 2026-12-04T21:02:07Z
 ---
 
 ## Problem
@@ -42,17 +43,34 @@ Each of the five frameworks renders a table as a native literal the helper can r
    | Rust | `&[&["does", "to"], &["attacks", "Grik"]]` | `table: &[&[&str]]` |
    | Bash | one argument: one line per row, cells separated by a tab | `while IFS=$'\t' read -r -a cells` |
 
-2. **Bash cannot carry a tab or newline in a cell.** Generation refuses such a cell with the feature line instead of corrupting the table.
+2. **Bash cannot carry a tab in a cell.** Generation refuses such a cell with the feature line instead of corrupting the table. (Corrected 2026-12-04: a newline cannot occur, because gherclj's parser has no Gherkin cell escapes and each row is one line.)
 3. **Python, Ruby, JavaScript, TypeScript and Clojure keep their `{headers, rows}` maps.** The typed and dynamic languages differ in shape; that is accepted rather than breaking the five that work.
 4. **Row maps later (gherclj-crfw) use each language's string map** (`map[string]string`, `Map<String, String>`, `Dictionary<string, string>`, `HashMap<&str, &str>`, and likely `key=value` lines in Bash). A different declaration, a different argument type; no conflict with the grid.
 5. **A breaking fix, no config switch.** C# and Rust never compiled, so nothing depends on them; Go, Java and Bash projects parsing the EDN string are unlikely, and a switch would keep the broken path alive. CHANGES says so plainly; the release is a minor version, not a patch.
 
-## Acceptance (draft; scenarios to be drafted and reviewed)
+## Acceptance
 
-- For each of Go, Java, C#, Rust and Bash, a generation scenario shows a table step rendered as the agreed literal (headers and rows, special characters escaped).
-- The generated code for a table step compiles in C# and Rust; quotes and backslashes in cells are escaped.
-- Bash: a cell containing a tab or newline fails generation with the feature line.
-- Where the project's test setup can run the toolchain, a sample helper in each language reads a header and a cell from the table (the existing sample app steps per framework are the place for it).
-- Python, Ruby, JavaScript, TypeScript and Clojure output is unchanged.
-- CHANGES describes the change and any compatibility note. README's per-framework sections show the helper signature for a table.
+The contract is `features/generation/table_rendering.feature` (tagged `@wip`). Run the whole feature with `bb gherclj features/generation/table_rendering.feature`, or one scenario with the commands below. Done means `@wip` is removed and every scenario passes.
+
+Fixture to write: `src/gherclj/sample/table_render_steps.clj` (namespace `gherclj.sample.table-render-steps`) with one step, `(defgiven "the party:" table-render-steps/party)`, and whatever each framework needs to generate a file for it.
+
+- `bb gherclj features/generation/table_rendering.feature:28`: Go helpers get a `[][]string`, header as row 0.
+- `bb gherclj features/generation/table_rendering.feature:34`: Java helpers get a `String[][]`.
+- `bb gherclj features/generation/table_rendering.feature:40`: C# helpers get a `string[][]`; quotes in cells are escaped.
+- `bb gherclj features/generation/table_rendering.feature:46`: Rust helpers get a `&[&[&str]]`; quotes in cells are escaped.
+- `bb gherclj features/generation/table_rendering.feature:52`: Bash helpers get one `$'…'` argument, a line per row, cells separated by a tab.
+- `bb gherclj features/generation/table_rendering.feature:58`: Python output is unchanged.
+
+Unit specs (not scenarios):
+
+- Each of the five renderers escapes quotes and backslashes in cells; Bash also escapes single quotes inside `$'…'`.
+- Bash: a cell containing a tab fails generation with the feature line. (A scenario would need a literal tab in a feature file, which is invisible and editors convert it.)
+- Ruby, JavaScript, TypeScript and Clojure render a table exactly as before.
+- Where the toolchain is on the PATH (`dotnet`, `rustc`, `go`, `javac`), a generated table step compiles, using the existing sample apps; the spec is skipped, and says so, when the toolchain is missing.
+
+Also:
+
+- CHANGES describes the change as a breaking fix (decision 5), with the helper signature for each language. README's per-framework sections show it too.
 - `bb spec`, `bb features` and `bb test-all` green.
+
+Out of scope: Gherkin cell escapes (`\|`, `\n`, `\\`), which gherclj's parser does not handle; the `airlock/` directory in Java's generated file path (`pipeline.clj:95`).
