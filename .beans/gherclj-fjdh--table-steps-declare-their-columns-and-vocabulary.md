@@ -1,11 +1,13 @@
 ---
 # gherclj-fjdh
 title: Table steps declare their columns and vocabulary
-status: todo
+status: completed
 type: feature
 priority: normal
+tags:
+    - unverified
 created_at: 2026-12-04T17:41:56Z
-updated_at: 2026-12-04T18:20:10Z
+updated_at: 2026-12-04T18:57:12Z
 ---
 
 ## Problem
@@ -210,3 +212,26 @@ Not part of this bean's work. A worker stops after the first slice and marks the
 - `gherclj unused` reports declared words and `:one-of` values no feature uses.
 - A configured column or value limit is reported when exceeded.
 - `gherclj steps --brief` prints each step on one line with its declared words (`{who} acts:  does*, to, roll`). Scenarios to be drafted with the second slice.
+
+## Summary of Changes
+
+First slice implemented; the second slice is untouched.
+
+- **Declaring.** New `gherclj.columns` namespace: `column` (name, description, `:required`, `:int`, `:one-of [strings]`; any other option throws when the namespace loads), `flatten-columns` (columns and vectors of columns, so a shared group is a plain `def`), the table check, the catalog layout and data. `gherclj.core/column` re-exports it. `defgiven`/`defwhen`/`defthen` take `template helper-ref [docstring] [column-or-group...]`; registered steps carry `:columns` only when something is declared.
+- **Checks.** `generator/table-problems` classifies each step in the scenarios the config selects (locations and tags), checks those that match exactly one step with declared columns, and formats `source:line: message` (plus an indented `Declared columns:` / `Allowed:` line). `pipeline/run!` and `pipeline/generate!` check every IR before writing any spec and throw `ex-info` with `:gherclj/table-problems`; `main/run` prints the message to stdout and returns 1, without running specs.
+- **Comment columns.** Dropped in the parser (`attach-table`), so the IR, every framework and the checks see clean tables.
+- **Outlines.** Expanded scenarios carry `:example-line`; a problem in an outline is reported at the Examples row with `(table row at line N)`, `(table header at line N)` or `(step at line N)`.
+- **Catalog.** `gherclj steps` text lists `columns` under the docstring; `--edn`/`--json` give every step a `:columns` vector (each column with name, description, required, type, values; empty vector when undeclared); the keyword filter also matches column names, descriptions and `:one-of` values; `gherclj match` prints `Columns:` and carries `:columns` in its data.
+- Fixture `gherclj.sample.table-steps`; feature steps `the EDN/JSON output for {phrase:string} should have columns:`; unit specs in `columns_spec`, `core_spec`, `generator_spec`, `pipeline_spec`, `main_spec`, `parser_spec`, `catalog_spec`, `match_spec`. README, SKILL.md and CHANGES (Unreleased) document it.
+
+Design choices the bean left open:
+
+- Comment columns are dropped at parse time, not at render time, so the EDN IR and the provenance comments in generated specs no longer show them.
+- Problems print to stdout (the scenarios read "the output"), followed by a count line: `N table problems; no specs were generated.`
+- Scenarios left out by `-t` tags or by location selectors are not checked, since they are not generated. A Background is checked once per feature, and only when at least one scenario is selected; duplicate problems (shared rule backgrounds) are reported once.
+- A step whose text is ambiguous or undefined is not checked; generation reports it as before.
+- Empty cells in non-required columns are not checked against `:int` or `:one-of`.
+- `:int` accepts `-?\d+`.
+- The docstring stays optional with columns: if the value after the helper-ref is not a string or nil, it is taken as a column (or group). This is decided at runtime, so a docstring held in a var still works.
+- A column can carry both `:one-of` and `:int`; the catalog then shows `a | b  whole number`.
+- The no-rows check also runs the header checks on that header.
