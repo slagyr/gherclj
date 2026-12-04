@@ -24,27 +24,32 @@
     (float? value) (str value)
     :else (shell-string value)))
 
-(defn- ansi-c-string
-  "Render a string as a Bash $'...' word, where \\t and \\n are escapes."
-  [s]
-  (str "$'" (str/escape s {\\ "\\\\", \' "\\'", \tab "\\t", \newline "\\n"}) "'"))
+(def unit-separator
+  "The ASCII unit separator, which splits the cells of a Bash table line.
+   Unlike a tab, `read` does not treat it as whitespace, so empty cells survive."
+  \u001f)
 
-(defn- refuse-tabs!
-  "A tab inside a cell can't be told from the tab between cells, so refuse
-   it, naming the feature line of the row that holds it."
+(defn- ansi-c-string
+  "Render a string as a Bash $'...' word, escaping what $'...' interprets."
+  [s]
+  (str "$'" (str/escape s {\\ "\\\\", \' "\\'", \tab "\\t", \newline "\\n", unit-separator "\\x1f"}) "'"))
+
+(defn- refuse-separators!
+  "A cell holding the unit separator can't be told from the separator between
+   cells, so refuse it, naming the feature line of the row that holds it."
   [source step-line {:keys [headers rows header-line row-lines]}]
   (doseq [[cells line] (map vector (cons headers rows) (cons header-line (concat row-lines (repeat nil))))]
-    (when (some #(str/includes? (str %) "\t") cells)
+    (when (some #(str/includes? (str %) (str unit-separator)) cells)
       (let [line (or line step-line)
             location (if line (str source ":" line) source)
-            problem (str location ": a table cell holds a tab, which Bash cannot pass to a helper")]
+            problem (str location ": a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper")]
         (throw (ex-info problem {:gherclj/table-problems [problem]}))))))
 
 (defn bash-table
   "Render a step table as one $'...' argument: a line per row, the header
-   first, cells separated by a tab."
+   first, cells separated by the unit separator (\\x1f)."
   [{:keys [headers rows]}]
-  (ansi-c-string (str/join "\n" (map #(str/join "\t" %) (cons headers rows)))))
+  (ansi-c-string (str/join "\n" (map #(str/join unit-separator %) (cons headers rows)))))
 
 (defn- snake-case [s]
   (-> s
@@ -56,7 +61,7 @@
    feature file in the error for a table cell Bash cannot carry."
   ([step] (generate-step-call step "unknown"))
   ([{:keys [name args table doc-string line]} source]
-   (when table (refuse-tabs! source line table))
+   (when table (refuse-separators! source line table))
    (let [words (cond-> (mapv shell-literal args)
                  table      (conj (bash-table table))
                  doc-string (conj (shell-literal doc-string)))

@@ -1,11 +1,13 @@
 ---
 # gherclj-a680
 title: Tables reach Go, Java, C#, Rust and Bash helpers as data, not an EDN string
-status: in-progress
+status: completed
 type: bug
 priority: normal
+tags:
+    - unverified
 created_at: 2026-12-04T20:50:45Z
-updated_at: 2026-12-04T21:03:11Z
+updated_at: 2026-12-04T22:56:49Z
 ---
 
 ## Problem
@@ -77,13 +79,16 @@ Also:
 
 Out of scope: Gherkin cell escapes (`\|`, `\n`, `\\`), which gherclj's parser does not handle; the `airlock/` directory in Java's generated file path (`pipeline.clj:95`).
 
-## Progress (2026-12-04, worker)
+## Summary of Changes
 
-Done (commits ddfb051, d6b5c79, 8d8a69a): the five renderers; unit specs for escaping, the Bash tab refusal and the unchanged map frameworks; compile checks for Go (`go vet`), Java (`javac`), C# (`dotnet build`) and Rust (`rustc --test`), each pending when its toolchain is missing; CHANGES and README. Scenarios :28, :34, :40, :46 and :52 pass.
-
-**Blocked: scenario :58 (Python) contradicts "Python output is unchanged".** A parsed table carries `:header-line` and `:row-lines` (added in v1.4.0 for failure provenance), and Python, Ruby, JavaScript and TypeScript have always rendered every key of the map. So today's real Python output is `party({'headers': ['name', 'says'], 'rows': [['Finn', 'say "hi"']], 'header-line': 4, 'row-lines': [5]})`, and the scenario's `…]]})` cannot match without changing it. Clojure needs those keys (`g/each-row`, `g/should-table=` read `:row-lines`). Options: (a) the scenario checks only the headers and rows part (edit the scenario); (b) the non-Clojure map frameworks stop passing the line keys to helpers, a second behavior change for CHANGES, which also changes Ruby/JS/TS output the bean says stays exactly as before. `@wip` stays on the feature until this is decided.
-
-Also noticed: the Bash reading recipe in decision 1, `while IFS=$'\t' read -r -a cells`, merges empty cells, because `read` treats a tab as whitespace (`Finn<TAB><TAB>hi` reads as two cells). The README says so; the format itself is unchanged.
+- **Renderers.** Go, Java, C# and Rust render a step table as a standard-library grid of strings, header as row 0 (`go-table`, `java-table`, `csharp-table`, `rust-table`, reached from each `*-literal` through a map case). Bash renders one `$'...'` argument, a line per row, cells joined by `\x1f`; `$'...'` escapes backslash, single quote, tab, newline and `\x1f`. A cell holding `\x1f` stops generation with `source:line: a table cell holds \x1f (the unit separator), which Bash cannot pass to a helper`, naming the row's line (or the header's), tagged `:gherclj/table-problems` so the CLI prints it on stderr and exits 1 without a stack trace. Python, Ruby, JS, TS and Clojure are untouched and still render every key, line keys included.
+- **Also fixed:** `csharp-string` and `rust-string` escaped nothing (`str/replace` read the replacement as a pattern), so even plain string args with quotes broke. Both now use `str/escape`, like Go and Java.
+- **Fixture:** `src/gherclj/sample/table_render_steps.clj`, the one step and a no-op `party`; no imports or setup.
+- **Unit specs:** table rendering and cell escaping for the five frameworks; Bash `\x1f` refusal (row and header lines, table-problem tag); tabs now pass through Bash as `\t`; Ruby, JS, TS, Python, speclj and clojure.test pin their map output.
+- **Compile checks** (`spec/gherclj/frameworks/table_compile.clj` plus one example per framework spec): generate the fixture's step into a temp dir beside a helper taking the grid type, then `go vet`, `javac`, `dotnet build` or `rustc --test`. Stand-ins replace JUnit's `@Test`/`@DisplayName` and xUnit's `[Fact]`, so nothing is downloaded; the C# target framework follows the installed SDK's major version. A missing toolchain marks the example pending: "X is not on the PATH, so this compile check is skipped". All four ran here.
+- **Docs:** CHANGES entry under Unreleased as a breaking fix with each helper signature; README "What a table helper receives" under Supported frameworks (the README has no per-framework sections, so one table covers all eleven), with the Bash reading recipe, checked in /bin/bash 3.2 against a generated script with empty cells.
+- **Choices made where the bean was open:** compile checks use small temp-dir helpers rather than the space-airlock examples, which have no table helpers; the Bash refusal reuses the table-problems error path.
+- `@wip` removed; all six scenarios pass.
 
 ## Exceptions
 

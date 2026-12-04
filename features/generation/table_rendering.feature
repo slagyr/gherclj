@@ -1,4 +1,3 @@
-@wip
 Feature: Table rendering in typed languages
 
   A step table reaches the helper as data in every framework. Go, Java,

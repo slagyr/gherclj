@@ -7,7 +7,7 @@
   - Java: `new String[][] {{"name", "says"}, {"Finn", "say \"hi\""}}`, helper takes `String[][] table`
   - C#: `new[] { new[] { "name", "says" }, new[] { "Finn", "say \"hi\"" } }`, helper takes `string[][] table`
   - Rust: `&[&["name", "says"], &["Finn", "say \"hi\""]]`, helper takes `table: &[&[&str]]`
-  - Bash: one `$'…'` argument, a line per row with cells separated by a tab (`party $'name\tsays\nFinn\tsay "hi"'`); read it with `while IFS=$'\t' read -r -a cells` (which merges empty cells; README shows the caveat). A cell holding a tab cannot be carried, so generation stops with the feature line (`party.feature:5: a table cell holds a tab, which Bash cannot pass to a helper`) on stderr and exits non-zero.
+  - Bash: one `$'…'` argument, a line per row with cells separated by the ASCII unit separator (`party $'name\x1fsays\nFinn\x1fsay "hi"'`); read each line with `IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'`, which keeps empty cells (a tab would not: `read` treats it as whitespace). A cell holding `\x1f` cannot be carried, so generation stops with the feature line (`party.feature:5: a table cell holds \x1f (the unit separator), which Bash cannot pass to a helper`) on stderr and exits non-zero.
 
   In the grids `table[0]` is the headers. A Go, Java or Bash helper that parsed the EDN string must change to take the new value; there is no switch to keep the old string. Python, Ruby, JavaScript, TypeScript and Clojure keep their headers-and-rows maps, unchanged. Also fixed: C# and Rust string arguments now escape quotes, backslashes, newlines and tabs (they escaped none of them).
 

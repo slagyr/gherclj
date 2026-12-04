@@ -348,21 +348,22 @@ Given the party:
 | `:java/junit5`          | `party(new String[][] {{"name", "says"}, {"Finn", "say \"hi\""}});`  | `String[][] table`                 |
 | `:csharp/xunit`         | `Party(new[] { new[] { "name", "says" }, new[] { "Finn", "say \"hi\"" } });` | `string[][] table`         |
 | `:rust/rustc-test`      | `party(&[&["name", "says"], &["Finn", "say \"hi\""]]);`              | `table: &[&[&str]]`                |
-| `:bash/testing`         | `party $'name\tsays\nFinn\tsay "hi"'`                                | one argument: a line per row, cells separated by a tab |
+| `:bash/testing`         | `party $'name\x1fsays\nFinn\x1fsay "hi"'`                          | one argument: a line per row, cells separated by `\x1f` |
 
-In Go, Java, C# and Rust the table is a grid with the header as row 0: `table[0]` is the headers, the rest are rows. The maps also carry the feature lines of the header and rows (`header-line`, `row-lines`), which Clojure's failure messages use. A Bash helper reads the lines like this, and gherclj refuses to generate a Bash spec for a cell that holds a tab:
+In Go, Java, C# and Rust the table is a grid with the header as row 0: `table[0]` is the headers, the rest are rows. The maps also carry the feature lines of the header and rows (`header-line`, `row-lines`), which Clojure's failure messages use. Bash cells are separated by the ASCII unit separator (`\x1f`) rather than a tab, because `read` treats a tab as whitespace and would merge empty cells. A Bash helper reads the lines like this; the trailing separator keeps a final empty cell:
 
 ```bash
 party() {
-  local first=1
-  while IFS=$'\t' read -r -a cells; do
+  local first=1 line cells headers
+  while IFS= read -r line; do
+    IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'
     if (( first )); then headers=("${cells[@]}"); first=0; continue; fi
     echo "${cells[0]} says ${cells[1]}"
   done <<< "$1"
 }
 ```
 
-`read` treats a tab as whitespace, so it merges empty cells: the row `| Finn | | hi |` reads as two cells, not three. If a table can have empty cells, split each line yourself instead of relying on `IFS=$'\t'`.
+A cell cannot hold `\x1f` itself; gherclj refuses to generate a Bash spec for one and names its feature line.
 
 ## Configuration
 

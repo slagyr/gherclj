@@ -62,9 +62,9 @@
 
   (context "render-step with a table"
 
-    (it "passes the table as one argument, a line per row with cells separated by a tab"
+    (it "passes the table as one argument, a line per row with cells separated by \\x1f"
       (let [table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]}]
-        (should= "party $'name\\tsays\\nFinn\\tsay \"hi\"'"
+        (should= "party $'name\\x1fsays\\nFinn\\x1fsay \"hi\"'"
                  (fw/render-step {:framework :bash/testing} {:name "party" :args [] :table table}))))
 
     (it "puts the table after the step's other args"
@@ -79,29 +79,33 @@
       (should= "party $'name\\nFinn\\'s cat'"
                (fw/render-step {:framework :bash/testing} {:name "party" :args [] :table {:headers ["name"] :rows [["Finn's cat"]]}})))
 
-    (it "refuses a row cell holding a tab, naming the row's feature line"
-      (let [table {:headers ["name" "says"] :rows [["Finn" "hi"] ["Jake" "a\tb"]] :header-line 4 :row-lines [5 6]}
-            e (try (fw/render-step {:framework :bash/testing :_source "party.feature"}
-                                   {:name "party" :args [] :line 3 :table table})
-                   nil
-                   (catch clojure.lang.ExceptionInfo e e))]
-        (should= "party.feature:6: a table cell holds a tab, which Bash cannot pass to a helper" (ex-message e))))
+    (it "carries a tab in a cell as \\t"
+      (should= "party $'says\\nsay\\thi'"
+               (fw/render-step {:framework :bash/testing} {:name "party" :args [] :table {:headers ["says"] :rows [["say\thi"]]}})))
 
-    (it "refuses a header cell holding a tab, naming the header's feature line"
-      (let [table {:headers ["na\tme"] :rows [["Finn"]] :header-line 4 :row-lines [5]}
+    (it "refuses a row cell holding \\x1f, naming the row's feature line"
+      (let [table {:headers ["name" "says"] :rows [["Finn" "hi"] ["Jake" "a\u001fb"]] :header-line 4 :row-lines [5 6]}
             e (try (fw/render-step {:framework :bash/testing :_source "party.feature"}
                                    {:name "party" :args [] :line 3 :table table})
                    nil
                    (catch clojure.lang.ExceptionInfo e e))]
-        (should= "party.feature:4: a table cell holds a tab, which Bash cannot pass to a helper" (ex-message e))))
+        (should= "party.feature:6: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper" (ex-message e))))
+
+    (it "refuses a header cell holding \\x1f, naming the header's feature line"
+      (let [table {:headers ["na\u001fme"] :rows [["Finn"]] :header-line 4 :row-lines [5]}
+            e (try (fw/render-step {:framework :bash/testing :_source "party.feature"}
+                                   {:name "party" :args [] :line 3 :table table})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (should= "party.feature:4: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper" (ex-message e))))
 
     (it "marks the refusal as a table problem, so the CLI reports it without a stack trace"
-      (let [table {:headers ["na\tme"] :rows [] :header-line 4 :row-lines []}
+      (let [table {:headers ["na\u001fme"] :rows [] :header-line 4 :row-lines []}
             e (try (fw/render-step {:framework :bash/testing :_source "party.feature"}
                                    {:name "party" :args [] :line 3 :table table})
                    nil
                    (catch clojure.lang.ExceptionInfo e e))]
-        (should= ["party.feature:4: a table cell holds a tab, which Bash cannot pass to a helper"]
+        (should= ["party.feature:4: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper"]
                  (:gherclj/table-problems (ex-data e))))))
 
   (context "wrap-scenario"
