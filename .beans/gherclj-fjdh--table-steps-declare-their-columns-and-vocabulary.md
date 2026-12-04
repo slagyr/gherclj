@@ -20,7 +20,7 @@ A project that replaces one-off sentences with table steps ends up with a few do
 
 Consequences:
 
-- **Discovery.** `gherclj steps` lists phrases. To learn what a table accepts, an author (human or agent) must open the helper. The catalog shows a tenth of the vocabulary.
+- **Discovery.** `gherclj steps` prints each phrase and its docstring, so a table's words are shown only as well as someone wrote them up in prose: one step's docstring is a tidy list, the next a 600-character sentence, a third says nothing. The words cannot be searched, counted or given to a tool as data, and nothing keeps the prose in step with what the helper accepts.
 - **Late, hand-written validation.** A misspelled column is caught only if each helper checks its own headers, and only when the test runs. Every project writes the same "unknown column, expected one of …" code, in every helper, in its own way.
 - **No measure.** Step explosion moves into column and verb explosion, where no report can see it. `unused` finds an unused step but not an unused column or verb. Nothing can warn that a table has grown to forty columns.
 - **Two shapes, one assumption.** A table's vocabulary may run across the top (a header row, then data rows) or down the side (each line a word and its value, no header). gherclj treats every table as the first kind, so a side table reaches the helper with its first line mislabelled as headers.
@@ -90,7 +90,29 @@ Given a game at the door:
    - the wrong shape: a `row` table with a word twice, a `column` table with no data rows;
    - a table given to a step that declares none, and a step that declares one given none.
    A Scenario Outline is checked after its placeholders are filled in.
-2. **Shows it.** `gherclj steps` prints each table step's words, descriptions and allowed values under its phrase; `gherclj steps --edn`/`--json` gives the whole vocabulary to tools and agents; `gherclj match` shows the declaration of the step a line matched.
+2. **Shows it.** `gherclj steps` prints each table step's words in one layout, generated from the declaration rather than written by hand:
+
+   ```
+   When:
+   {who} acts:  (fight_steps.clj:66)
+     What a hero does on their turn, one row per thing done.
+     columns
+       does *   what is done               moves | attacks | casts | dodges
+       to       a target or a square
+       with     a weapon, spell or item
+       roll     dice to load: 17, or 2 15, or {d20 [17] d6 [4 6]}
+       hp       hit points                 whole number
+
+   Given:
+   a game at the door:  (door_steps.clj:20)
+     The game the scenario plays.
+     rows
+       heroes * who is at the door
+       telling  how it is told             full | streamlined | balanced
+       scenes   how long it runs           whole number
+   ```
+
+   `*` marks a required word. `gherclj steps hp` finds every step whose table takes `hp`, as it finds phrases today. `--brief` prints the phrase and its words on one line each, for a reader with little room. `--edn`/`--json` carry the words as data (name, description, required, type, values). `gherclj match` shows the declaration of the step a line matched.
 3. **Measures it.** `gherclj unused` also lists declared words and `:one-of` values that no feature uses. A config limit (`:max-columns`, `:max-values`) turns a table that has grown too wide into a warning or a failure, so growth is a decision, not a drift.
 4. **Hands the helper a clean table.** Comment columns are dropped (below) and the helper no longer validates headers. For `column` tables the shape (`headers`, `rows`, `row-lines`) is unchanged, so existing helpers keep working.
 
