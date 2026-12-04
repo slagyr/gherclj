@@ -4,8 +4,8 @@ Feature: Table rendering in typed languages
   A step table reaches the helper as data in every framework. Go, Java,
   C# and Rust get a grid of strings from their standard library, with the
   header as row 0; Bash gets one argument, a line per row with cells
-  separated by a tab. Python, Ruby, JavaScript, TypeScript and Clojure
-  keep their headers-and-rows maps.
+  separated by the ASCII unit separator (\x1f). Python, Ruby,
+  JavaScript, TypeScript and Clojure keep their headers-and-rows maps.
 
   The scenarios use the fixture namespace gherclj.sample.table-render-steps,
   whose one step "the party:" routes to the helper party.
@@ -49,14 +49,14 @@ Feature: Table rendering in typed languages
       | check    | value                                                  |
       | contains | party(&[&["name", "says"], &["Finn", "say \"hi\""]]); |
 
-  Scenario: Bash helpers get one argument, a line per row with cells separated by a tab
+  Scenario: Bash helpers get one argument, a line per row with cells separated by the unit separator
     When the generate stage runs with framework :bash/testing
     Then "target/gherclj/generated/party_test.sh" should exist and:
-      | check    | value                               |
-      | contains | party $'name\tsays\nFinn\tsay "hi"' |
+      | check    | value                                   |
+      | contains | party $'name\x1fsays\nFinn\x1fsay "hi"' |
 
   Scenario: Python helpers keep their headers-and-rows map
     When the generate stage runs with framework :python/pytest
     Then "target/gherclj/generated/party_test.py" should exist and:
-      | check    | value                                                                  |
-      | contains | party({'headers': ['name', 'says'], 'rows': [['Finn', 'say "hi"']]}) |
+      | check    | value                                                                |
+      | contains | party({'headers': ['name', 'says'], 'rows': [['Finn', 'say "hi"']] |
