@@ -68,7 +68,7 @@ Given a game at the door:
 
 ### The rules
 
-- A line is a name, a description for the catalog, then optional plain words: `:required`, `:int`, `:one-of [...]`. Nothing else to begin with: no custom validators, patterns or nested structure. Anything cleverer stays in the helper, where it is reviewed as code.
+- A line is a name, a description for the catalog, then optional plain words: `:required`, `:int`, `:one-of [...]`, and in the second slice `:when {...}` (decision 2). Nothing else: no custom validators, patterns or nested structure. Anything cleverer stays in the helper, where it is reviewed as code.
 - A step declares `column`s or `row`s, never both, and that says which shape its table has.
   - `column`s: a header row, then any number of data rows.
   - `row`s: no header. Each line is a word and its value; a word appears at most once. gherclj hands the helper name and value pairs instead of a mislabelled header.
@@ -88,7 +88,7 @@ Given a game at the door:
    - a `:required` word missing, or its cell empty;
    - a cell outside `:one-of`, or not a whole number where `:int`;
    - the wrong shape: a `row` table with a word twice, a `column` table with no data rows;
-   - a table given to a step that declares none, and a step that declares one given none.
+   - a declared step given a table or doc-string it does not declare, or not given one it does. A step that declares nothing is not checked (decision 7).
    A Scenario Outline is checked after its placeholders are filled in.
 2. **Shows it.** `gherclj steps` prints each table step's words in one layout, generated from the declaration rather than written by hand:
 
@@ -120,39 +120,57 @@ Given a game at the door:
 
 A column whose header starts with `#` (`#comment`, `#why`) is for the reader. gherclj drops such columns before the helper sees the table, for every step, declared or not. Projects do this by hand today.
 
-## First slice
+## Decisions (settled 2026-12-04)
 
-Build in this order, so the first release already fixes discovery and misspelled columns:
+1. **Sharing words between steps.** No new keyword. `column` and `row` return data, and a step accepts lists of them, so a shared group is an ordinary `def`:
 
-1. `column` declarations, the generation-time check (undeclared word, `:required`, `:one-of`, `:int`), the `gherclj steps` output, and dropping `#` columns.
-2. Then: `row` tables, `unused` words and values, the column and value limits.
+   ```clojure
+   (def hero-columns [(column "hp" "hit points" :int)
+                      (column "carries" "what the hero holds")])
 
-Settle open question 2 (words that depend on a value, such as `:with`) early: an action table is where a missing `to` for `attacks` is most likely.
+   (defgiven "the heroes:" party.heroes
+     "Who is in the party."
+     (column "name" "the hero" :required)
+     hero-columns)
+   ```
 
-## Open design questions (settle before this leaves draft)
+   `grep '(column "hp"'` still finds the definition; `gherclj steps` shows each step's full list.
+2. **Words that depend on a value.** One option on the dependent word, still one line per word: `(column "to" "a target or a square" :required :when {"does" ["moves" "attacks" "casts"]})`. The word may have a value only on rows where `does` is one of those values, and `:required` applies only on those rows. Second slice.
+3. **Words that depend on the phrase.** Not supported. A step whose columns change with a captured word is several steps, each with its own declaration. Such a step may stay undeclared and behave as today.
+4. **Declared values for template parameters.** A separate bean, gherclj-p434. Same `:one-of` idea, but a different failure: a phrase that does not match is an undefined step, not a bad cell.
+5. **Matching semantics.** Out of scope. A flag only the catalog reads would drift from what the helper does, which is the problem this bean fixes. It comes with gherclj owning table comparison (`should-table=`).
+6. **What a `row` table's helper receives.** A map of word → value in each target's native form (Clojure map, Python dict, JS object, Ruby hash, Java `Map`, Go `map`, C# `Dictionary`, Rust `HashMap`). Values are strings, in table order where the target keeps order. One value cell per line; a line with several values is a `column` table.
+7. **Severity and migration.** A declared step is strict from the first release: every check is an error, with no warning mode. Declaring is opt-in, so strictness only reaches steps whose author asked for it. A project switch that requires every step used with a table or doc-string to declare one comes in the second slice, off by default (`:tables {:require-declarations true}`), so a project can lock in after migrating.
+8. **Doc-strings.** `(doc-string "the hero's words")`: the step requires a doc-string and the catalog shows its description. Second slice.
+9. **`:int` across frameworks.** Validated everywhere, coerced nowhere. Tables keep reaching helpers as strings; the helper's parse of a `:int` cell can no longer fail. Coercion is out of scope; a separate bean if anyone needs it.
 
-1. **Sharing words between steps.** Several steps often take the same columns (a hero's `hp`, `carries`, `status`). The line form needs a way to name a group once and include it (`(columns hero-columns)`), or the lines are repeated.
-2. **Words that depend on a value.** An action table's verb decides which other columns make sense (`attacks` wants `to`, `dodges` wants nothing). Leave it to the helper at first; add something (`:with ["attacks" "casts"]`) only if real projects need it?
-3. **Words that depend on the phrase.** A step such as `{who} sees these {list}:` takes different columns for each `list`. Either the declaration is chosen by a captured word, or such a step should be several steps.
-4. **Declared values for template parameters, not only cells.** `{mode}` in a phrase with `:one-of`. Same machinery, and `steps` could show it. In scope here or a separate bean?
-5. **Matching semantics.** Whether a Then compares exactly or sparsely is the helper's business today. Declare it for the catalog only (`:exact`, `:sparse`), or leave it out until gherclj owns table matching (`should-table=` is the seed of that)?
-6. **What a `row` table's helper receives** in each framework (a map, pairs, the same table with a `:pairs` key), and whether a `row` table may carry more than one value cell per line.
-7. **Severity and migration.** Is an undeclared word an error from the first release, or a warning with a config switch (`:tables :strict`)? Should a project be able to require that every step used with a table declares one?
-8. **Doc-strings.** The same question exists for a step that takes a doc-string; likely one word (`(doc-string "the hero's words")`) and nothing more.
-9. **`:int` across frameworks.** Tables are rendered as string matrices today. Validate everywhere and coerce nowhere, or coerce where the target can carry it?
+## Slices
+
+1. **First slice.** `column` declarations with `:required`, `:one-of` and `:int`; shared groups (decision 1); the generation-time checks for `column` tables; the `gherclj steps` output (including `--edn`/`--json`) and `gherclj match`; dropping `#` columns. This alone fixes discovery and misspelled columns.
+2. **Second slice.** `:when` (decision 2); `row` tables (decision 6); `doc-string` (decision 8); the `:require-declarations` switch (decision 7); `gherclj unused` words and values; the `:max-columns`/`:max-values` limits.
 
 ## Acceptance (draft; scenarios to be reviewed)
 
-- A step declares `column`s; a feature using an undeclared column fails generation, naming the feature line, the column, and the declared columns.
-- A step declares `row`s; its table is read with no header, a word used twice or not declared fails, and the helper receives each word with its value.
-- A missing `:required` word, an empty required cell, a value outside `:one-of` and a non-number where `:int` each fail the same way.
-- A step declaring both `column` and `row` is refused when the routing namespace loads.
-- A table given to a step that declares none fails; a declared table that is absent fails.
+### First slice
+
+- A step declares `column`s; a feature using an undeclared column fails generation, naming the feature file and line, the column, and the declared columns.
+- A missing `:required` column, an empty required cell, a value outside `:one-of` and a non-number where `:int` each fail the same way.
+- A step that declares columns, given no table or a header with no data rows, fails.
+- A shared group of columns declared once with `def` is included by several steps; each step checks and shows the full list.
 - An outline is checked after substitution, and the failure names the Examples row.
 - `#` columns never reach a helper, declared table or not.
-- `gherclj steps` shows words, descriptions and allowed values; `--edn` and `--json` carry them.
-- `gherclj unused` reports declared words and values no feature uses.
-- A configured column or value limit is reported when exceeded.
-- A step that declares neither generates and runs exactly as before.
+- `gherclj steps` shows words, descriptions, required marks and allowed values; `gherclj steps <word>` finds steps by a declared word; `--edn` and `--json` carry the words as data; `gherclj match` shows the matched step's declaration.
+- `:int` cells still reach the helper as strings in every framework.
+- A step that declares nothing generates and runs exactly as before.
 - Dogfood scenarios under features/; unit specs for the check and the catalog output.
-- `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document the declaration.
+- `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document the declaration, including when to use a table rather than a longer phrase.
+
+### Second slice
+
+- `:when`: a word given a value on a row whose controlling cell is not listed fails; a `:required` word missing on a row whose controlling cell is listed fails.
+- A step declares `row`s; its table is read with no header, a word used twice or not declared fails, and the helper receives a map of word → value in each framework.
+- A step declaring both `column` and `row` is refused when the routing namespace loads.
+- `(doc-string …)`: a declared step given no doc-string fails; a declared step given a doc-string or table it does not declare fails.
+- With `:require-declarations`, a table or doc-string given to an undeclared step fails; without it, nothing changes.
+- `gherclj unused` reports declared words and `:one-of` values no feature uses.
+- A configured column or value limit is reported when exceeded.
