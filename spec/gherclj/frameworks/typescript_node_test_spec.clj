@@ -29,6 +29,13 @@
         (should (str/includes? result "describe('Auth', () => {"))
         (should-not (str/includes? result "let subject")))))
 
+  (context "render-step with a table"
+
+    (it "passes the table as a headers-and-rows map, as before"
+      (should= "acts('Finn', {\"headers\": ['does', 'to'], \"rows\": [['attacks', 'Grik']]})"
+               (fw/render-step {:framework :typescript/node-test}
+                               {:name "acts" :args ["Finn"] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}}))))
+
   (context "render-step"
 
     (it "renders a step as a camelCase method call"

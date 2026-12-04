@@ -4,11 +4,20 @@
             [gherclj.frameworks.clojure.test]
             [gherclj.core :as g]
             [gherclj.generator :as gen]
+            [gherclj.sample.table-render-steps]
             [gherclj.lifecycle :as lifecycle]
             [clojure.string :as str]
             [clojure.java.io :as io]))
 
 (describe "Clojure.test framework"
+
+  (context "render-step with a table"
+
+    (it "passes the table as a headers-and-rows map, as before"
+      (let [step (first (g/steps-in-ns 'gherclj.sample.table-render-steps))]
+        (should= "(table-render-steps/party {:headers [\"does\" \"to\"], :rows [[\"attacks\" \"Grik\"]]})"
+                 (fw/render-step {:framework :clojure/test}
+                                 (assoc step :args [] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}))))))
 
   (context "generate-preamble"
 

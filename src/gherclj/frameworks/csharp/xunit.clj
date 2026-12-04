@@ -14,16 +14,19 @@
   `(swap! project-reference-registry update '~(ns-name *ns*) (fnil conj []) ~path))
 
 (defn csharp-string [s]
-  (str "\""
-       (-> (str s)
-           (str/replace #"\\" "\\\\")
-           (str/replace #"\"" "\\\"")
-           (str/replace #"\n" "\\n")
-           (str/replace #"\t" "\\t"))
-       "\""))
+  (str "\"" (str/escape (str s) {\\ "\\\\", \" "\\\"", \newline "\\n", \tab "\\t"}) "\""))
 
-(defn csharp-literal [value]
+(defn csharp-table
+  "Render a step table as a C# string[][] literal, the header as row 0."
+  [{:keys [headers rows]}]
+  (let [row (fn [cells] (str "new[] { " (str/join ", " (map csharp-string cells)) " }"))]
+    (str "new[] { " (str/join ", " (map row (cons headers rows))) " }")))
+
+(defn csharp-literal
+  "Coerce a Clojure value into a C# literal. A map is a step table."
+  [value]
   (cond
+    (map? value) (csharp-table value)
     (string? value) (csharp-string value)
     (keyword? value) (csharp-string (name value))
     (symbol? value) (csharp-string (name value))

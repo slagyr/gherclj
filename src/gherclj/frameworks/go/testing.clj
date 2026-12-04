@@ -23,10 +23,17 @@
   [s]
   (str "\"" (str/escape (str s) {\\ "\\\\", \" "\\\"", \newline "\\n", \tab "\\t"}) "\""))
 
+(defn go-table
+  "Render a step table as a Go [][]string literal, the header as row 0."
+  [{:keys [headers rows]}]
+  (let [row (fn [cells] (str "{" (str/join ", " (map go-string cells)) "}"))]
+    (str "[][]string{" (str/join ", " (map row (cons headers rows))) "}")))
+
 (defn go-literal
-  "Coerce a Clojure value into a Go literal."
+  "Coerce a Clojure value into a Go literal. A map is a step table."
   [value]
   (cond
+    (map? value)     (go-table value)
     (string? value)  (go-string value)
     (keyword? value) (go-string (name value))
     (true? value)    "true"

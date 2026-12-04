@@ -5,7 +5,23 @@
 
 (def config {:framework :java/junit5})
 
+(def party-table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]})
+
 (describe "JUnit 5 framework"
+
+  (context "render-step with a table"
+
+    (it "passes the table as a String[][] with the header as row 0"
+      (should= "party(new String[][] {{\"name\", \"says\"}, {\"Finn\", \"say \\\"hi\\\"\"}});"
+               (fw/render-step config {:name "party" :args [] :table party-table})))
+
+    (it "puts the table after the step's other args"
+      (should= "acts(\"Finn\", new String[][] {{\"does\"}, {\"attacks\"}});"
+               (fw/render-step config {:name "acts" :args ["Finn"] :table {:headers ["does"] :rows [["attacks"]]}})))
+
+    (it "escapes backslashes in cells"
+      (should= "party(new String[][] {{\"path\"}, {\"C:\\\\dungeon\"}});"
+               (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
   (context "run-specs"
 

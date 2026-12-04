@@ -28,6 +28,13 @@
         (should (str/includes? result "RSpec.describe 'Auth' do"))
         (should-not (str/includes? result "subject")))))
 
+  (context "render-step with a table"
+
+    (it "passes the table as a headers-and-rows map, as before"
+      (should= "acts('Finn', {'headers' => ['does', 'to'], 'rows' => [['attacks', 'Grik']]})"
+               (fw/render-step {:framework :ruby/rspec}
+                               {:name "acts" :args ["Finn"] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}}))))
+
   (context "render-step"
 
     (it "renders a step as a bare snake_case method call"

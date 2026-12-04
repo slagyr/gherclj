@@ -5,7 +5,23 @@
 
 (def config {:framework :go/testing :output-dir "tmp/generated"})
 
+(def party-table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]})
+
 (describe "Go testing framework"
+
+  (context "render-step with a table"
+
+    (it "passes the table as a [][]string with the header as row 0"
+      (should= "Party([][]string{{\"name\", \"says\"}, {\"Finn\", \"say \\\"hi\\\"\"}})"
+               (fw/render-step config {:name "party" :args [] :table party-table})))
+
+    (it "puts the table after the step's other args"
+      (should= "Acts(\"Finn\", [][]string{{\"does\"}, {\"attacks\"}})"
+               (fw/render-step config {:name "acts" :args ["Finn"] :table {:headers ["does"] :rows [["attacks"]]}})))
+
+    (it "escapes backslashes in cells"
+      (should= "Party([][]string{{\"path\"}, {\"C:\\\\dungeon\"}})"
+               (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
   (context "run-specs"
 

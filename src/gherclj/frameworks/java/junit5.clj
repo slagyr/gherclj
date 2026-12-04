@@ -24,10 +24,17 @@
   [s]
   (str "\"" (str/escape (str s) {\\ "\\\\", \" "\\\"", \newline "\\n", \tab "\\t"}) "\""))
 
+(defn java-table
+  "Render a step table as a Java String[][] literal, the header as row 0."
+  [{:keys [headers rows]}]
+  (let [row (fn [cells] (str "{" (str/join ", " (map java-string cells)) "}"))]
+    (str "new String[][] {" (str/join ", " (map row (cons headers rows))) "}")))
+
 (defn java-literal
-  "Coerce a Clojure value into a Java literal expression."
+  "Coerce a Clojure value into a Java literal expression. A map is a step table."
   [value]
   (cond
+    (map? value)     (java-table value)
     (string? value)  (java-string value)
     (keyword? value) (java-string (name value))
     (true? value)    "true"

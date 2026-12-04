@@ -10,16 +10,19 @@
   `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
 
 (defn rust-string [s]
-  (str "\""
-       (-> (str s)
-           (str/replace #"\\" "\\\\")
-           (str/replace #"\"" "\\\"")
-           (str/replace #"\n" "\\n")
-           (str/replace #"\t" "\\t"))
-       "\""))
+  (str "\"" (str/escape (str s) {\\ "\\\\", \" "\\\"", \newline "\\n", \tab "\\t"}) "\""))
 
-(defn rust-literal [value]
+(defn rust-table
+  "Render a step table as a Rust &[&[&str]] literal, the header as row 0."
+  [{:keys [headers rows]}]
+  (let [row (fn [cells] (str "&[" (str/join ", " (map rust-string cells)) "]"))]
+    (str "&[" (str/join ", " (map row (cons headers rows))) "]")))
+
+(defn rust-literal
+  "Coerce a Clojure value into a Rust literal. A map is a step table."
+  [value]
   (cond
+    (map? value) (rust-table value)
     (string? value) (rust-string value)
     (keyword? value) (rust-string (name value))
     (symbol? value) (rust-string (name value))

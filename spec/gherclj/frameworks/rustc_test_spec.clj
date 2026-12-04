@@ -53,7 +53,26 @@
 
     (it "renders integer args as Rust literals"
       (let [step {:name "subject.verify-outcome" :args [200] :ns 'myapp.steps}]
-        (should= "subject.verify_outcome(200);" (fw/render-step {:framework :rust/rustc-test} step)))))
+        (should= "subject.verify_outcome(200);" (fw/render-step {:framework :rust/rustc-test} step))))
+
+    (it "escapes quotes and backslashes in string args"
+      (let [step {:name "say" :args ["say \"hi\" from C:\\dungeon"] :ns 'myapp.steps}]
+        (should= "say(\"say \\\"hi\\\" from C:\\\\dungeon\");" (fw/render-step {:framework :rust/rustc-test} step)))))
+
+  (context "render-step with a table"
+
+    (it "passes the table as a &[&[&str]] with the header as row 0"
+      (let [table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]}]
+        (should= "party(&[&[\"name\", \"says\"], &[\"Finn\", \"say \\\"hi\\\"\"]]);"
+                 (fw/render-step {:framework :rust/rustc-test} {:name "party" :args [] :table table}))))
+
+    (it "puts the table after the step's other args"
+      (should= "acts(\"Finn\", &[&[\"does\"], &[\"attacks\"]]);"
+               (fw/render-step {:framework :rust/rustc-test} {:name "acts" :args ["Finn"] :table {:headers ["does"] :rows [["attacks"]]}})))
+
+    (it "escapes backslashes in cells"
+      (should= "party(&[&[\"path\"], &[\"C:\\\\dungeon\"]]);"
+               (fw/render-step {:framework :rust/rustc-test} {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
   (context "wrap-scenario"
 

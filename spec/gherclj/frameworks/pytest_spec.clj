@@ -7,6 +7,13 @@
 
 (describe "pytest framework"
 
+  (context "render-step with a table"
+
+    (it "passes the table as a headers-and-rows map, as before"
+      (should= "acts('Finn', {'headers': ['does', 'to'], 'rows': [['attacks', 'Grik']]})"
+               (fw/render-step {:framework :python/pytest}
+                               {:name "acts" :args ["Finn"] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}}))))
+
   (context "run-specs"
 
     (it "runs python -m pytest against the output directory, passthrough options first"

@@ -3,11 +3,20 @@
             [gherclj.core :as g]
             [gherclj.framework :as fw]
             [gherclj.generator :as gen]
+            [gherclj.sample.table-render-steps]
             [gherclj.lifecycle :as lifecycle]
             [clojure.string :as str]
             [speclj.core :refer :all]))
 
 (describe "Speclj framework"
+
+  (context "render-step with a table"
+
+    (it "passes the table as a headers-and-rows map, as before"
+      (let [step (first (g/steps-in-ns 'gherclj.sample.table-render-steps))]
+        (should= "(table-render-steps/party {:headers [\"does\" \"to\"], :rows [[\"attacks\" \"Grik\"]]})"
+                 (fw/render-step {:framework :clojure/speclj}
+                                 (assoc step :args [] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}))))))
 
   (context "run-args"
     (it "appends framework options to the default generated spec args"

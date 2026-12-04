@@ -56,7 +56,26 @@
 
     (it "renders integer args as C# literals"
       (let [step {:name "subject.verifyOutcome" :args [200] :ns 'myapp.steps}]
-        (should= "subject.VerifyOutcome(200);" (fw/render-step {:framework :csharp/xunit} step)))))
+        (should= "subject.VerifyOutcome(200);" (fw/render-step {:framework :csharp/xunit} step))))
+
+    (it "escapes quotes and backslashes in string args"
+      (let [step {:name "say" :args ["say \"hi\" from C:\\dungeon"] :ns 'myapp.steps}]
+        (should= "Say(\"say \\\"hi\\\" from C:\\\\dungeon\");" (fw/render-step {:framework :csharp/xunit} step)))))
+
+  (context "render-step with a table"
+
+    (it "passes the table as a string[][] with the header as row 0"
+      (let [table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]}]
+        (should= "Party(new[] { new[] { \"name\", \"says\" }, new[] { \"Finn\", \"say \\\"hi\\\"\" } });"
+                 (fw/render-step {:framework :csharp/xunit} {:name "party" :args [] :table table}))))
+
+    (it "puts the table after the step's other args"
+      (should= "Acts(\"Finn\", new[] { new[] { \"does\" }, new[] { \"attacks\" } });"
+               (fw/render-step {:framework :csharp/xunit} {:name "acts" :args ["Finn"] :table {:headers ["does"] :rows [["attacks"]]}})))
+
+    (it "escapes backslashes in cells"
+      (should= "Party(new[] { new[] { \"path\" }, new[] { \"C:\\\\dungeon\" } });"
+               (fw/render-step {:framework :csharp/xunit} {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
   (context "wrap-scenario"
 

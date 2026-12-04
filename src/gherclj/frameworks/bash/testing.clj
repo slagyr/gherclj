@@ -24,22 +24,49 @@
     (float? value) (str value)
     :else (shell-string value)))
 
+(defn- ansi-c-string
+  "Render a string as a Bash $'...' word, where \\t and \\n are escapes."
+  [s]
+  (str "$'" (str/escape s {\\ "\\\\", \' "\\'", \tab "\\t", \newline "\\n"}) "'"))
+
+(defn- refuse-tabs!
+  "A tab inside a cell can't be told from the tab between cells, so refuse
+   it, naming the feature line of the row that holds it."
+  [source step-line {:keys [headers rows header-line row-lines]}]
+  (doseq [[cells line] (map vector (cons headers rows) (cons header-line (concat row-lines (repeat nil))))]
+    (when (some #(str/includes? (str %) "\t") cells)
+      (let [line (or line step-line)
+            location (if line (str source ":" line) source)
+            problem (str location ": a table cell holds a tab, which Bash cannot pass to a helper")]
+        (throw (ex-info problem {:gherclj/table-problems [problem]}))))))
+
+(defn bash-table
+  "Render a step table as one $'...' argument: a line per row, the header
+   first, cells separated by a tab."
+  [{:keys [headers rows]}]
+  (ansi-c-string (str/join "\n" (map #(str/join "\t" %) (cons headers rows)))))
+
 (defn- snake-case [s]
   (-> s
       (str/replace #"\." "_")
       (str/replace #"-" "_")))
 
-(defn generate-step-call [{:keys [name args table doc-string]}]
-  (let [all-args (cond-> (vec args)
-                   table (conj table)
-                   doc-string (conj doc-string))
-        cmd (snake-case name)]
-    (if (seq all-args)
-      (str cmd " " (str/join " " (map shell-literal all-args)))
-      cmd)))
+(defn generate-step-call
+  "Generate a Bash command line from a classified step. `source` names the
+   feature file in the error for a table cell Bash cannot carry."
+  ([step] (generate-step-call step "unknown"))
+  ([{:keys [name args table doc-string line]} source]
+   (when table (refuse-tabs! source line table))
+   (let [words (cond-> (mapv shell-literal args)
+                 table      (conj (bash-table table))
+                 doc-string (conj (shell-literal doc-string)))
+         cmd (snake-case name)]
+     (if (seq words)
+       (str cmd " " (str/join " " words))
+       cmd))))
 
-(defmethod fw/render-step :bash/testing [_config step]
-  (generate-step-call step))
+(defmethod fw/render-step :bash/testing [config step]
+  (generate-step-call step (or (:_source config) "unknown")))
 
 (defn- source->spec-filename [source]
   (-> source
