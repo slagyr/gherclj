@@ -4,10 +4,8 @@ title: Table steps declare their columns and vocabulary
 status: completed
 type: feature
 priority: normal
-tags:
-    - unverified
 created_at: 2026-12-04T17:41:56Z
-updated_at: 2026-12-04T18:57:12Z
+updated_at: 2026-12-04T19:57:28Z
 ---
 
 ## Problem
