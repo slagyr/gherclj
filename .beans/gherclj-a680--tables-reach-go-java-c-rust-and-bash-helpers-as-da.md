@@ -30,22 +30,28 @@ No generation scenario covers a table in these five frameworks, which is how thi
 
 Each of the five frameworks renders a table as a native literal the helper can read without parsing, with the same content as Python's: headers, then rows of string cells. Cells stay strings (gherclj-fjdh decision 9). Doc-strings are unaffected; they already render as strings.
 
-## Open design questions (settle before this leaves draft)
+## Decisions (settled 2026-12-04, Micah)
 
-1. **The type in each language.** These languages need a type the helper can declare:
-   - Go: a small struct (`Headers []string; Rows [][]string`) declared in the generated preamble, a `map[string]any`, or `[][]string` with the header as row 0.
-   - Java: `Map<String, Object>` from `Map.of`/`List.of`, or a record declared in the generated test class.
-   - C#: a `Dictionary<string, object>`, or a record declared in the generated file.
-   - Rust: a struct declared in the generated file, or `Vec<Vec<&str>>` with the header as row 0.
-   - Bash: no maps. A documented flat format (for example, header and rows as tab-separated lines in one argument), or a set of positional arguments.
-2. **Declared in generated code or by the project.** A type gherclj declares in each generated file needs no project setup, but each generated file gets its own copy. A type the project declares (named in config) lets helpers share it. Which, per language?
-3. **Same shape as row maps later.** gherclj-crfw will hand `row` tables over as a map of word → value. Pick types here that leave room for that (a string map type in each language).
-4. **Compatibility.** A Go or Java project whose helpers parse today's EDN string breaks when the argument's type changes. Call it out in CHANGES as a breaking fix, or keep the string behind a config switch for a release?
+1. **A grid of strings from the standard library, header as row 0.** No custom type: gherclj declaring one in each generated file breaks (two Go test files in one package cannot both declare it; Java and C# helpers live in project code and cannot name a type nested in a generated class), and a project-declared type is setup every project must do. A Gherkin table is rectangular, so a grid holds it exactly; the helper reads `table[0]` for the headers. Fully typed, no casts.
+
+   | Language | Generated literal | Helper takes |
+   |---|---|---|
+   | Go | `[][]string{{"does", "to"}, {"attacks", "Grik"}}` | `table [][]string` |
+   | Java | `new String[][] {{"does", "to"}, {"attacks", "Grik"}}` | `String[][] table` |
+   | C# | `new[] { new[] { "does", "to" }, new[] { "attacks", "Grik" } }` | `string[][] table` |
+   | Rust | `&[&["does", "to"], &["attacks", "Grik"]]` | `table: &[&[&str]]` |
+   | Bash | one argument: one line per row, cells separated by a tab | `while IFS=$'\t' read -r -a cells` |
+
+2. **Bash cannot carry a tab or newline in a cell.** Generation refuses such a cell with the feature line instead of corrupting the table.
+3. **Python, Ruby, JavaScript, TypeScript and Clojure keep their `{headers, rows}` maps.** The typed and dynamic languages differ in shape; that is accepted rather than breaking the five that work.
+4. **Row maps later (gherclj-crfw) use each language's string map** (`map[string]string`, `Map<String, String>`, `Dictionary<string, string>`, `HashMap<&str, &str>`, and likely `key=value` lines in Bash). A different declaration, a different argument type; no conflict with the grid.
+5. **A breaking fix, no config switch.** C# and Rust never compiled, so nothing depends on them; Go, Java and Bash projects parsing the EDN string are unlikely, and a switch would keep the broken path alive. CHANGES says so plainly; the release is a minor version, not a patch.
 
 ## Acceptance (draft; scenarios to be drafted and reviewed)
 
 - For each of Go, Java, C#, Rust and Bash, a generation scenario shows a table step rendered as the agreed literal (headers and rows, special characters escaped).
 - The generated code for a table step compiles in C# and Rust; quotes and backslashes in cells are escaped.
+- Bash: a cell containing a tab or newline fails generation with the feature line.
 - Where the project's test setup can run the toolchain, a sample helper in each language reads a header and a cell from the table (the existing sample app steps per framework are the place for it).
 - Python, Ruby, JavaScript, TypeScript and Clojure output is unchanged.
 - CHANGES describes the change and any compatibility note. README's per-framework sections show the helper signature for a table.
