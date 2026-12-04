@@ -1,11 +1,11 @@
 ---
 # gherclj-a680
 title: Tables reach Go, Java, C#, Rust and Bash helpers as data, not an EDN string
-status: todo
+status: in-progress
 type: bug
 priority: normal
 created_at: 2026-12-04T20:50:45Z
-updated_at: 2026-12-04T21:02:07Z
+updated_at: 2026-12-04T21:03:11Z
 ---
 
 ## Problem
@@ -74,3 +74,11 @@ Also:
 - `bb spec`, `bb features` and `bb test-all` green.
 
 Out of scope: Gherkin cell escapes (`\|`, `\n`, `\\`), which gherclj's parser does not handle; the `airlock/` directory in Java's generated file path (`pipeline.clj:95`).
+
+## Progress (2026-12-04, worker)
+
+Done (commits ddfb051, d6b5c79, 8d8a69a): the five renderers; unit specs for escaping, the Bash tab refusal and the unchanged map frameworks; compile checks for Go (`go vet`), Java (`javac`), C# (`dotnet build`) and Rust (`rustc --test`), each pending when its toolchain is missing; CHANGES and README. Scenarios :28, :34, :40, :46 and :52 pass.
+
+**Blocked: scenario :58 (Python) contradicts "Python output is unchanged".** A parsed table carries `:header-line` and `:row-lines` (added in v1.4.0 for failure provenance), and Python, Ruby, JavaScript and TypeScript have always rendered every key of the map. So today's real Python output is `party({'headers': ['name', 'says'], 'rows': [['Finn', 'say "hi"']], 'header-line': 4, 'row-lines': [5]})`, and the scenario's `…]]})` cannot match without changing it. Clojure needs those keys (`g/each-row`, `g/should-table=` read `:row-lines`). Options: (a) the scenario checks only the headers and rows part (edit the scenario); (b) the non-Clojure map frameworks stop passing the line keys to helpers, a second behavior change for CHANGES, which also changes Ruby/JS/TS output the bean says stays exactly as before. `@wip` stays on the feature until this is decided.
+
+Also noticed: the Bash reading recipe in decision 1, `while IFS=$'\t' read -r -a cells`, merges empty cells, because `read` treats a tab as whitespace (`Finn<TAB><TAB>hi` reads as two cells). The README says so; the format itself is unchanged.
