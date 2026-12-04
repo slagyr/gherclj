@@ -1,6 +1,7 @@
 ;; mutation-tested: 2026-03-25
 (ns gherclj.generator
   (:require [clojure.string :as str]
+            [gherclj.columns :as columns]
             [gherclj.core :as core]
             [gherclj.framework :as fw]))
 
@@ -175,19 +176,59 @@
       (str/replace "_" "-")
       (str suffix)))
 
+;; --- Scenario selection ---
+
+(defn- config-steps [{:keys [step-namespaces extra-steps]}]
+  (into (core/collect-steps step-namespaces) extra-steps))
+
+(defn- filter-scenarios
+  "The scenarios the config's include/exclude tags select."
+  [{:keys [exclude-tags include-tags]} scenarios]
+  (cond->> scenarios
+    (seq exclude-tags) (remove #(some (set exclude-tags) (:tags %)))
+    (seq include-tags) (filter #(some (set include-tags) (:tags %)))))
+
+;; --- Table checks ---
+
+(defn- outline-location [{:keys [at line message] :as problem} example-line]
+  (let [what (case at :row "table row" :header "table header" "step")]
+    (assoc problem
+           :line example-line
+           :message (str message " (" what " at line " line ")"))))
+
+(defn- step-problems [steps example-line node]
+  (let [matches (vec (core/classify-all steps (:text node)))
+        {:keys [columns template] :as step} (when (= 1 (count matches)) (first matches))]
+    (when (seq columns)
+      (cond->> (columns/check-table columns (or template (str (:regex step))) node)
+        example-line (map #(outline-location % example-line))))))
+
+(defn table-problems
+  "Check every table given to a step that declares columns, in the scenarios
+   the config selects. Returns formatted problems, `source:line: message`,
+   in feature order. Steps that declare nothing, or match no single step,
+   are not checked."
+  [config {:keys [source scenarios background]}]
+  (let [steps (config-steps config)
+        selected (filter-scenarios config scenarios)
+        bg-nodes (when (seq selected) (:steps background))]
+    (->> (concat (mapcat #(step-problems steps nil %) bg-nodes)
+                 (mapcat (fn [{:keys [example-line rule-background] :as sc}]
+                           (concat (mapcat #(step-problems steps nil %) (:steps rule-background))
+                                   (mapcat #(step-problems steps example-line %) (:steps sc))))
+                         selected))
+         (map #(columns/format-problem source %))
+         distinct
+         vec)))
+
 ;; --- Public generation ---
 
 (defn generate-spec
   "Generate a complete spec file string from a config and feature IR."
   [config ir]
-  (let [{:keys [step-namespaces extra-steps exclude-tags include-tags framework]} config
-        {:keys [source feature scenarios background]} ir
-        effective-excludes (vec (or exclude-tags []))
-        effective-includes (vec (or include-tags []))
-        steps (into (core/collect-steps step-namespaces) extra-steps)
-        filtered (cond->> scenarios
-                   (seq effective-excludes) (remove #(some (set effective-excludes) (:tags %)))
-                   (seq effective-includes) (filter #(some (set effective-includes) (:tags %))))
+  (let [{:keys [source feature scenarios background]} ir
+        steps (config-steps config)
+        filtered (filter-scenarios config scenarios)
         classified-scenarios
         (mapv (fn [sc]
                 (let [sc (classify-scenario steps sc)]

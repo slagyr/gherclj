@@ -2,6 +2,7 @@
 (ns gherclj.core
   (:refer-clojure :exclude [get get-in swap! dissoc update update-in reset! assoc! dissoc!])
   (:require [clojure.string :as str]
+            [gherclj.columns :as columns]
             [gherclj.lifecycle :as lifecycle]
             [gherclj.template :as template]))
 
@@ -317,8 +318,9 @@
    `renderer` is a function that, given the matched step args (and optional
    table/doc-string appended), returns the form (or string) to inline into
    the generated spec."
-  [ns-sym step-type helper-ref template-or-regex compiled {:keys [doc file line]} renderer]
-  (let [entry (merge {:name (helper-ref-name helper-ref)
+  [ns-sym step-type helper-ref template-or-regex compiled {:keys [doc file line columns]} renderer]
+  (let [entry (merge (when (seq columns) {:columns (vec columns)})
+                     {:name (helper-ref-name helper-ref)
                       :helper-ref helper-ref
                       :type step-type
                       :ns ns-sym
@@ -376,36 +378,57 @@
 
 ;; --- Macros ---
 
+(def ^{:arglists '([name description & options])} column
+  "Declare one word a step's table takes across the top. See gherclj.columns/column."
+  columns/column)
+
+(defn step-declaration
+  "Split what follows a step's helper-ref into its docstring and its columns.
+   The docstring is optional: a first value that is not a string is a column
+   (or a group of columns)."
+  [docstring-or-column more]
+  (if (or (nil? docstring-or-column) (string? docstring-or-column))
+    {:doc docstring-or-column :columns (columns/flatten-columns more)}
+    {:doc nil :columns (columns/flatten-columns (cons docstring-or-column more))}))
+
 (defmacro defstep*
   "Register a step. Body of the generated spec is a single helper invocation
-   built from the step's matched args plus optional table/doc-string."
-  [step-type template helper-ref docstring]
-  `(register-step!
-     '~(ns-name *ns*) ~step-type '~helper-ref
-     ~template
-     ~(when (string? template) `(template/compile-template ~template))
-     {:file ~*file* :line ~(-> &form meta :line) :doc ~docstring}
-     (fn [& args#]
-       (clojure.core/cons '~helper-ref args#))))
+   built from the step's matched args plus optional table/doc-string.
+   An optional docstring, then any column declarations, may follow the helper-ref."
+  [step-type template helper-ref docstring & columns]
+  `(let [{doc# :doc columns# :columns} (step-declaration ~docstring [~@columns])]
+     (register-step!
+       '~(ns-name *ns*) ~step-type '~helper-ref
+       ~template
+       ~(when (string? template) `(template/compile-template ~template))
+       {:file ~*file* :line ~(-> &form meta :line) :doc doc# :columns columns#}
+       (fn [& args#]
+         (clojure.core/cons '~helper-ref args#)))))
 
 (defmacro defgiven
   "Define a Given step. Step bodies are constrained to a single helper reference;
    the generated spec inlines `(helper-ref param1 param2 ...)` from the matched args.
 
    (defgiven \"a user {name:string}\" myapp.helpers/create-user!)
-   (defgiven \"a user {name:string}\" myapp.helpers/create-user! \"docstring\")"
+   (defgiven \"a user {name:string}\" myapp.helpers/create-user! \"docstring\")
+
+   A table step may declare its columns after the docstring:
+
+   (defgiven \"the heroes:\" party/heroes \"Who is in the party.\"
+     (column \"name\" \"the hero\" :required)
+     (column \"hp\" \"hit points\" :int))"
   ([template helper-ref] `(defgiven ~template ~helper-ref nil))
-  ([template helper-ref docstring]
-   `(defstep* :given ~template ~helper-ref ~docstring)))
+  ([template helper-ref docstring & columns]
+   `(defstep* :given ~template ~helper-ref ~docstring ~@columns)))
 
 (defmacro defwhen
   "Define a When step. See `defgiven` for the constrained signature."
   ([template helper-ref] `(defwhen ~template ~helper-ref nil))
-  ([template helper-ref docstring]
-   `(defstep* :when ~template ~helper-ref ~docstring)))
+  ([template helper-ref docstring & columns]
+   `(defstep* :when ~template ~helper-ref ~docstring ~@columns)))
 
 (defmacro defthen
   "Define a Then step. See `defgiven` for the constrained signature."
   ([template helper-ref] `(defthen ~template ~helper-ref nil))
-  ([template helper-ref docstring]
-   `(defstep* :then ~template ~helper-ref ~docstring)))
+  ([template helper-ref docstring & columns]
+   `(defstep* :then ~template ~helper-ref ~docstring ~@columns)))

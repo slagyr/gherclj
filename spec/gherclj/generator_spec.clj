@@ -2,7 +2,7 @@
   (:require [speclj.core :refer :all]
    [gherclj.generator :as gen]
    [gherclj.core :as core]
-   [gherclj.core :refer [defgiven defwhen defthen helper!]]
+   [gherclj.core :refer [defgiven defwhen defthen helper! column]]
    [clojure.string :as str]
    [gherclj.frameworks.clojure.speclj]
    [gherclj.sample.app-steps]))
@@ -20,6 +20,19 @@
 (defwhen  "running the action"                                 generator-spec/run-action)
 (defthen  "the result should be {expected:string}"             generator-spec/check-result)
 (defgiven "a table of projects:"                               generator-spec/setup-table)
+(defgiven "the crew:"                                          generator-spec/setup-table
+  "Who is aboard."
+  (column "name" "who it is" :required)
+  (column "age" "years aboard" :int))
+
+(defn- crew-step [line headers & rows]
+  {:type :given :text "the crew:" :line line
+   :table {:headers headers :rows (vec rows) :header-line (inc line)
+           :row-lines (vec (range (+ 2 line) (+ 2 line (count rows))))}})
+
+(defn- problems [ir & [config]]
+  (gen/table-problems (merge {:step-namespaces ['gherclj.generator-spec]} config)
+                      (merge {:source "crew.feature" :feature "Crew"} ir)))
 
 (describe "Generator"
 
@@ -39,6 +52,51 @@
          (should= ["ok"] (:args (nth (:steps result) 2))))))
 
     )
+
+  (context "table-problems"
+
+    (it "finds none when every declared table is accepted"
+      (should= [] (problems {:scenarios [{:scenario "ok"
+                                          :steps [(crew-step 3 ["name" "age"] ["Ann" "4"])]}]})))
+
+    (it "names the feature file and line of each problem"
+      (should= ["crew.feature:5: \"old\" in column \"age\" is not a whole number for \"the crew:\""]
+               (problems {:scenarios [{:scenario "bad age"
+                                       :steps [(crew-step 3 ["name" "age"] ["Ann" "old"])]}]})))
+
+    (it "reports every problem across scenarios and the background"
+      (should= ["crew.feature:3: missing required column \"name\" for \"the crew:\""
+                "crew.feature:11: \"x\" in column \"age\" is not a whole number for \"the crew:\""
+                "crew.feature:22: unknown column \"rank\" for \"the crew:\"\n  Declared columns: name, age"]
+               (problems {:background {:steps [(crew-step 2 ["age"] ["1"])]}
+                          :scenarios [{:scenario "one" :steps [(crew-step 9 ["name" "age"] ["Ann" "x"])]}
+                                      {:scenario "two" :steps [(crew-step 21 ["name" "rank"] ["Bo" "1"])]}]})))
+
+    (it "reports a background problem once, however many scenarios share it"
+      (should= 1 (count (problems {:background {:steps [(crew-step 2 ["age"] ["1"])]}
+                                   :scenarios [{:scenario "one" :steps []}
+                                               {:scenario "two" :steps []}]}))))
+
+    (it "names the Examples row and the table row for an outline scenario"
+      (should= ["crew.feature:12: \"x\" in column \"age\" is not a whole number for \"the crew:\" (table row at line 5)"]
+               (problems {:scenarios [{:scenario "outline — x" :example-line 12
+                                       :steps [(crew-step 3 ["name" "age"] ["Ann" "x"])]}]})))
+
+    (it "names the table header for an outline header problem"
+      (should= ["crew.feature:12: missing required column \"name\" for \"the crew:\" (table header at line 4)"]
+               (problems {:scenarios [{:scenario "outline — 1" :example-line 12
+                                       :steps [(crew-step 3 ["age"] ["1"])]}]})))
+
+    (it "ignores steps that declare nothing and steps that match nothing"
+      (should= [] (problems {:scenarios [{:scenario "plain"
+                                          :steps [{:type :given :text "a table of projects:" :line 3
+                                                   :table {:headers ["anything"] :rows [] :header-line 4}}
+                                                  {:type :given :text "an undefined step" :line 5}]}]})))
+
+    (it "skips scenarios that the tags leave out"
+      (should= [] (problems {:scenarios [{:scenario "wip" :tags ["wip"]
+                                          :steps [(crew-step 3 ["age"] ["1"])]}]}
+                            {:exclude-tags ["wip"]}))))
 
   (context "call-step-renderer"
 
@@ -182,6 +240,14 @@
         (should (str/includes? result ";; Given a table of projects:  (tables.feature:4)"))
         (should (str/includes? result ";;   | name |  (tables.feature:5)"))
         (should (str/includes? result ";;   | alpha |  (tables.feature:6)"))))
+
+    (it "hands an int column's cells to the helper as strings, never coerced"
+      (let [config {:step-namespaces ['gherclj.generator-spec]
+                    :framework :clojure/speclj}
+            ir {:feature "Crew" :source "crew.feature"
+                :scenarios [{:scenario "ages" :steps [(crew-step 3 ["name" "age"] ["Ann" "4"])]}]}
+            result (gen/generate-spec config ir)]
+        (should (str/includes? result ":rows [[\"Ann\" \"4\"]]"))))
 
     (it "generates spec with doc-string step"
       (let [config {:step-namespaces ['gherclj.generator-spec]

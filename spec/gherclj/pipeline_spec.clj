@@ -3,7 +3,7 @@
             [gherclj.pipeline :as pipeline]
             [gherclj.generator :as gen]
             [gherclj.framework :as fw]
-            [gherclj.core :refer [defgiven defwhen defthen helper!]]
+            [gherclj.core :refer [defgiven defwhen defthen helper! column]]
             [clojure.java.io :as io]
             [clojure.edn :as edn]
             [clojure.string :as str]))
@@ -28,6 +28,22 @@
 (defgiven "a user {name:string} with role {role:string}"      pipeline-spec/summon-hero)
 (defwhen  "the user logs in"                                   pipeline-spec/enter-the-realm)
 (defthen  "the response status should be {status:int}"        pipeline-spec/check-the-gate)
+
+(defn take-the-party [table] :party)
+
+(defgiven "the party:" pipeline-spec/take-the-party
+  "Who is in the party."
+  (column "name" "the hero" :required)
+  (column "hp" "hit points" :int))
+
+(def bad-party-content
+  (str "Feature: Party\n"
+       "\n"
+       "  Scenario: The party gathers\n"
+       "    Given the party:\n"
+       "      | name | hp   |\n"
+       "      | Finn | lots |\n"
+       "      |      | 3    |\n"))
 
 (def feature-content
   (str "Feature: Authentication\n"
@@ -122,6 +138,28 @@
             (should (str/includes? content "(pipeline-spec/enter-the-realm)"))
             (should (str/includes? content "(pipeline-spec/check-the-gate 200)")))
           (finally (cleanup features-dir edn-dir output-dir)))))
+
+    (it "checks declared tables before writing any spec, reporting every problem"
+      (let [features-dir (tmp "features")
+            output-dir (tmp "output")]
+        (io/make-parents (io/file features-dir "auth.feature"))
+        (spit (io/file features-dir "auth.feature") feature-content)
+        (spit (io/file features-dir "party.feature") bad-party-content)
+        (try
+          (let [error (try (pipeline/run! {:features-dir features-dir
+                                           :output-dir output-dir
+                                           :step-namespaces ['gherclj.pipeline-spec]
+                                           :framework :clojure/speclj})
+                           nil
+                           (catch clojure.lang.ExceptionInfo e e))
+                problems ["party.feature:6: \"lots\" in column \"hp\" is not a whole number for \"the party:\""
+                          "party.feature:7: empty cell in required column \"name\" for \"the party:\""]]
+            (should-not-be-nil error)
+            (should= problems (:gherclj/table-problems (ex-data error)))
+            (should (str/includes? (ex-message error) (str/join "\n" problems)))
+            (should-not (.exists (io/file output-dir "auth_spec.clj")))
+            (should-not (.exists (io/file output-dir "party_spec.clj"))))
+          (finally (cleanup features-dir output-dir)))))
 
     (it "removes a generated spec whose feature file is gone"
       (let [features-dir (tmp "features")

@@ -181,10 +181,14 @@
           :unused (do
                     (unused/run! resolved-config (or (:subcommand-args options) []))
                     0)
-          (do
+          (try
             (pipeline/run! resolved-config)
             (let [result (fw/run-specs resolved-config)]
-              (if (failures? result) 1 0)))))))))
+              (if (failures? result) 1 0))
+            (catch clojure.lang.ExceptionInfo e
+              (if (:gherclj/table-problems (ex-data e))
+                (do (println (ex-message e)) 1)
+                (throw e))))))))))
 
 (defn -main [& args]
   (let [exit-code (run args)]

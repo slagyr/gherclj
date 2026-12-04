@@ -262,6 +262,17 @@
                      vec)))
       :else (assoc ir :scenarios []))))
 
+(defn- check-tables!
+  "Check every declared table step across the IRs before any spec is written.
+   Throws with every problem found, so one run reports them all."
+  [config irs]
+  (let [problems (vec (mapcat #(gen/table-problems config %) irs))]
+    (when (seq problems)
+      (throw (ex-info (str (str/join "\n" problems) "\n\n"
+                           (count problems) " table problem" (when (> (count problems) 1) "s")
+                           "; no specs were generated.")
+                      {:gherclj/table-problems problems})))))
+
 (defn parse!
   "Parse .feature files into .edn IR files.
 
@@ -301,13 +312,16 @@
                                (selected-scenarios-by-source root-entries locations))
           edn-files (->> (file-seq (io/file edn-dir))
                          (filter #(str/ends-with? (.getName %) ".edn"))
-                         (sort-by #(str (.toPath %))))]
-      (doseq [f edn-files]
-        (let [parsed-ir (edn/read-string (slurp f))
-              ir (if selected-scenarios
-                   (filter-ir-by-locations parsed-ir selected-scenarios)
-                   parsed-ir)]
-          (emit-spec-for-ir! config ir (.getName f)))))))
+                         (sort-by #(str (.toPath %))))
+          irs (mapv (fn [f]
+                      (let [parsed-ir (edn/read-string (slurp f))]
+                        [f (if selected-scenarios
+                             (filter-ir-by-locations parsed-ir selected-scenarios)
+                             parsed-ir)]))
+                    edn-files)]
+      (check-tables! config (map second irs))
+      (doseq [[f ir] irs]
+        (emit-spec-for-ir! config ir (.getName f))))))
 
 (defn- spec-filename-suffix
   "The tail `source->spec-filename` gives every file for this framework.
@@ -365,17 +379,20 @@
      (let [resolved-steps (load-step-namespaces! step-namespaces)
            config (assoc config :step-namespaces resolved-steps)
            selected-scenarios (when (seq locations)
-                                (selected-scenarios-by-source root-entries locations))]
-       (doseq [parsed-ir features]
-         (let [ir (if selected-scenarios
-                    (filter-ir-by-locations parsed-ir selected-scenarios)
-                   parsed-ir)]
-          (when ir-edn
-            (let [edn-name (source->edn-filename (:source ir))
-                  edn-path (str edn-dir "/" edn-name)]
-              (io/make-parents (io/file edn-path))
-              (log verbose (str "Parsing " (:source ir) " -> " edn-path))
-              (write-edn edn-path ir)
-              (log verbose (str "  " (count (:scenarios ir)) " scenarios parsed"))))
-          (emit-spec-for-ir! config ir (:source ir))))
+                                (selected-scenarios-by-source root-entries locations))
+           irs (mapv (fn [parsed-ir]
+                       (if selected-scenarios
+                         (filter-ir-by-locations parsed-ir selected-scenarios)
+                         parsed-ir))
+                     features)]
+       (check-tables! config irs)
+       (doseq [ir irs]
+         (when ir-edn
+           (let [edn-name (source->edn-filename (:source ir))
+                 edn-path (str edn-dir "/" edn-name)]
+             (io/make-parents (io/file edn-path))
+             (log verbose (str "Parsing " (:source ir) " -> " edn-path))
+             (write-edn edn-path ir)
+             (log verbose (str "  " (count (:scenarios ir)) " scenarios parsed"))))
+         (emit-spec-for-ir! config ir (:source ir)))
        (sweep-orphaned-specs! config features))))

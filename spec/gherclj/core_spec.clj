@@ -1,7 +1,7 @@
 (ns gherclj.core-spec
   (:require [speclj.core :refer :all]
             [clojure.string :as str]
-            [gherclj.core :as core :refer [defgiven defwhen defthen helper!]]
+            [gherclj.core :as core :refer [defgiven defwhen defthen helper! column]]
             [gherclj.lifecycle :as lifecycle]))
 
 (helper! gherclj.core-spec)
@@ -26,6 +26,23 @@
 (defthen  "the project docs should match" core-spec/assert-docs
   "Matches within 2s timeout.")
 (defthen  #"^the output should contain headers (.+)$" core-spec/assert-headers)
+
+(defn take-party [_table] :party)
+(defn take-turn [_who _table] :turn)
+(defn take-loot [_table] :loot)
+
+(def creature-columns [(column "name" "who it is" :required)
+                       (column "hp" "hit points" :int)])
+
+(defgiven "the party:" core-spec/take-party
+  "Who is in the party."
+  creature-columns
+  (column "kind" "what sort of hero"))
+(defwhen  "{who} takes a turn:" core-spec/take-turn
+  "What a hero does."
+  (column "does" "what is done" :required :one-of ["moves" "attacks"]))
+(defthen  "the loot should be:" core-spec/take-loot
+  (column "item" "what was found"))
 
 (describe "Core"
 
@@ -72,6 +89,32 @@
             step (first (filter #(= 'core-spec/assert-docs (:helper-ref %)) steps))]
         (should-not-be-nil step)
         (should= "Matches within 2s timeout." (:doc step)))))
+
+  (context "column declarations"
+
+    (it "registers no columns for a step that declares none"
+      (let [step (first (filter #(= 'core-spec/setup-project (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should-be-nil (:columns step))))
+
+    (it "registers the columns declared after the docstring"
+      (let [step (first (filter #(= 'core-spec/take-turn (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should= "What a hero does." (:doc step))
+        (should= [{:name "does" :description "what is done" :required true
+                   :values ["moves" "attacks"]}]
+                 (:columns step))))
+
+    (it "flattens a shared group of columns into the step's list"
+      (let [step (first (filter #(= 'core-spec/take-party (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should= ["name" "hp" "kind"] (mapv :name (:columns step)))))
+
+    (it "accepts columns without a docstring"
+      (let [step (first (filter #(= 'core-spec/take-loot (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should-be-nil (:doc step))
+        (should= ["item"] (mapv :name (:columns step))))))
 
   (context "raw regex escape hatch"
 
