@@ -187,7 +187,7 @@
               (if (failures? result) 1 0))
             (catch clojure.lang.ExceptionInfo e
               (if (:gherclj/table-problems (ex-data e))
-                (do (println (ex-message e)) 1)
+                (do (binding [*out* *err*] (println (ex-message e))) 1)
                 (throw e))))))))))
 
 (defn -main [& args]

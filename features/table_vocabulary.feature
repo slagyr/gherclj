@@ -42,7 +42,7 @@ Feature: Table vocabulary
             | attacks | Grik | 17    |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:4: unknown column "rolls" for "{who} acts:" |
       | Declared columns: does, to, roll                           |
     And the exit code should be non-zero
@@ -57,7 +57,7 @@ Feature: Table vocabulary
             | Grik | 17   |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:4: missing required column "does" for "{who} acts:" |
     And the exit code should be non-zero
 
@@ -72,7 +72,7 @@ Feature: Table vocabulary
             |         | 4,3  |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:6: empty cell in required column "does" for "{who} acts:" |
     And the exit code should be non-zero
 
@@ -86,7 +86,7 @@ Feature: Table vocabulary
             | casts | Grik |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:5: "casts" is not allowed in column "does" for "{who} acts:" |
       | Allowed: moves, attacks, dodges                                             |
     And the exit code should be non-zero
@@ -101,7 +101,7 @@ Feature: Table vocabulary
             | attacks | high |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:5: "high" in column "roll" is not a whole number for "{who} acts:" |
     And the exit code should be non-zero
 
@@ -119,7 +119,7 @@ Feature: Table vocabulary
             | dodges | 3     |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:5: "casts" is not allowed in column "does"       |
       | battle.feature:5: "high" in column "roll" is not a whole number |
       | battle.feature:8: unknown column "rolls"                        |
@@ -133,7 +133,7 @@ Feature: Table vocabulary
           When Finn acts:
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:3: "{who} acts:" takes a table |
       | Declared columns: does, to, roll              |
     And the exit code should be non-zero
@@ -147,7 +147,7 @@ Feature: Table vocabulary
             | does | to |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:4: the table for "{who} acts:" has a header and no rows |
     And the exit code should be non-zero
 
@@ -164,7 +164,7 @@ Feature: Table vocabulary
             | Grik | many | goblin |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:5: "lots" in column "hp" is not a whole number for "the heroes:"   |
       | battle.feature:8: "many" in column "hp" is not a whole number for "the monsters:" |
     And the exit code should be non-zero
@@ -183,9 +183,9 @@ Feature: Table vocabulary
             | casts   | 9    |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the output should contain lines:
+    Then the error output should contain lines:
       | battle.feature:9: "casts" is not allowed in column "does" for "{who} acts:" (table row at line 5) |
-    And the output should not contain "battle.feature:8"
+    And the error output should not contain "battle.feature:8"
     And the exit code should be non-zero
 
   Scenario: Comment columns never reach the helper, declared or not
@@ -204,7 +204,7 @@ Feature: Table vocabulary
     Then the output should contain lines:
       | log got: entry     |
       | acts got: does, to |
-    And the output should not contain "unknown column"
+    And the error output should not contain "unknown column"
     And the exit code should be zero
 
   Scenario: A step that declares nothing is not checked

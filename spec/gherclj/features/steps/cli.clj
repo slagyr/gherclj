@@ -207,6 +207,14 @@
 (defn error-output-should-mention [text]
   (g/should-include text (g/get :cli-error-output "")))
 
+(defn error-output-should-contain-lines [table]
+  (let [output (g/get :cli-error-output "")]
+    (doseq [line (concat (:headers table) (mapcat identity (:rows table)))]
+      (g/should-include line output))))
+
+(defn error-output-should-not-contain [text]
+  (g/should-not (str/includes? (g/get :cli-error-output "") text)))
+
 (defgiven "a config file:" cli/cli-config-file!
   "Stores EDN config in :cli-config state. NOT written to disk — used as file-config override when 'running gherclj with' executes.")
 
@@ -254,3 +262,6 @@
 (defthen "the exit code should be non-zero" cli/exit-code-should-be-non-zero)
 
 (defthen "the error output should mention {text:string}" cli/error-output-should-mention)
+(defthen "the error output should contain lines:" cli/error-output-should-contain-lines
+  "Each table cell (header row included) must appear somewhere in stderr.")
+(defthen "the error output should not contain {text:string}" cli/error-output-should-not-contain)

@@ -316,14 +316,18 @@
         (with-redefs [fw/run-specs (fn [_] {:fail 0 :error 1})]
           (should= 1 (main/run []))))
 
-      (it "prints table problems, runs no specs and returns 1 when the tables fail their checks"
+      (it "prints table problems to stderr, runs no specs and returns 1 when the tables fail their checks"
         (let [ran? (atom false)
+              stdout (java.io.StringWriter.)
               output (with-out-str
+                       (binding [*err* *out*
+                                 *out* stdout]
                        (with-redefs [pipeline/run! (fn [_] (throw (ex-info "a.feature:3: bad\n\n1 table problem"
                                                                            {:gherclj/table-problems ["a.feature:3: bad"]})))
                                      fw/run-specs (fn [_] (reset! ran? true) 0)]
-                         (should= 1 (main/run []))))]
+                         (should= 1 (main/run [])))))]
           (should= "a.feature:3: bad\n\n1 table problem\n" output)
+          (should= "" (str stdout))
           (should-not @ran?)))
 
       (it "lets other pipeline errors through"
