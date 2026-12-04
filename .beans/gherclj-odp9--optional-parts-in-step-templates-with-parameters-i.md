@@ -1,10 +1,11 @@
 ---
 # gherclj-odp9
 title: Optional parts in step templates, with parameters inside
-status: draft
+status: scrapped
 type: feature
+priority: normal
 created_at: 2026-12-04T00:43:24Z
-updated_at: 2026-12-04T00:43:24Z
+updated_at: 2026-12-04T17:52:07Z
 ---
 
 ## Problem
@@ -58,3 +59,7 @@ Cucumber Expressions has optional text in parentheses, `cucumber(s)`, but forbid
 - Dogfood scenarios under features/steps/; unit specs for `gherclj.template`.
 - `bb spec`, `bb features` and `bb test-all` green.
 - README and SKILL.md document the syntax.
+
+## Scrapped (2026-12-04)
+
+Set aside in favour of gherclj-fjdh. With declared table vocabulary, a short fixed phrase plus a table covers the optional details this bean wanted, with the words listed by `gherclj steps` and checked at generation time. Having both would give agents two ways to write the same step. The design notes above stay for reference if optional parts are wanted later.

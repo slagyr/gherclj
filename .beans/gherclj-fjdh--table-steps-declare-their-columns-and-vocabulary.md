@@ -120,6 +120,15 @@ Given a game at the door:
 
 A column whose header starts with `#` (`#comment`, `#why`) is for the reader. gherclj drops such columns before the helper sees the table, for every step, declared or not. Projects do this by hand today.
 
+## First slice
+
+Build in this order, so the first release already fixes discovery and misspelled columns:
+
+1. `column` declarations, the generation-time check (undeclared word, `:required`, `:one-of`, `:int`), the `gherclj steps` output, and dropping `#` columns.
+2. Then: `row` tables, `unused` words and values, the column and value limits.
+
+Settle open question 2 (words that depend on a value, such as `:with`) early: an action table is where a missing `to` for `attacks` is most likely.
+
 ## Open design questions (settle before this leaves draft)
 
 1. **Sharing words between steps.** Several steps often take the same columns (a hero's `hp`, `carries`, `status`). The line form needs a way to name a group once and include it (`(columns hero-columns)`), or the lines are repeated.
