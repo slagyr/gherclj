@@ -1,10 +1,11 @@
 ---
 # gherclj-fjdh
 title: Table steps declare their columns and vocabulary
-status: draft
+status: todo
 type: feature
+priority: normal
 created_at: 2026-12-04T17:41:56Z
-updated_at: 2026-12-04T17:41:56Z
+updated_at: 2026-12-04T18:20:10Z
 ---
 
 ## Problem
@@ -147,25 +148,59 @@ A column whose header starts with `#` (`#comment`, `#why`) is for the reader. gh
 ## Slices
 
 1. **First slice.** `column` declarations with `:required`, `:one-of` and `:int`; shared groups (decision 1); the generation-time checks for `column` tables; the `gherclj steps` output (including `--edn`/`--json`) and `gherclj match`; dropping `#` columns. This alone fixes discovery and misspelled columns.
-2. **Second slice.** `:when` (decision 2); `row` tables (decision 6); `doc-string` (decision 8); the `:require-declarations` switch (decision 7); `gherclj unused` words and values; the `:max-columns`/`:max-values` limits.
+2. **Second slice.** `:when` (decision 2); `row` tables (decision 6); `doc-string` (decision 8); the `:require-declarations` switch (decision 7); `gherclj unused` words and values; the `:max-columns`/`:max-values` limits; `gherclj steps --brief`. Scenarios for this slice are drafted before it starts.
 
-## Acceptance (draft; scenarios to be reviewed)
+## Acceptance
 
 ### First slice
 
-- A step declares `column`s; a feature using an undeclared column fails generation, naming the feature file and line, the column, and the declared columns.
-- A missing `:required` column, an empty required cell, a value outside `:one-of` and a non-number where `:int` each fail the same way.
-- A step that declares columns, given no table or a header with no data rows, fails.
-- A shared group of columns declared once with `def` is included by several steps; each step checks and shows the full list.
-- An outline is checked after substitution, and the failure names the Examples row.
-- `#` columns never reach a helper, declared table or not.
-- `gherclj steps` shows words, descriptions, required marks and allowed values; `gherclj steps <word>` finds steps by a declared word; `--edn` and `--json` carry the words as data; `gherclj match` shows the matched step's declaration.
-- `:int` cells still reach the helper as strings in every framework.
-- A step that declares nothing generates and runs exactly as before.
-- Dogfood scenarios under features/; unit specs for the check and the catalog output.
+The contract is `features/table_vocabulary.feature` (tagged `@wip`). Run the whole feature with `bb gherclj features/table_vocabulary.feature`, or one scenario with the commands below. Done means `@wip` is removed and every scenario passes.
+
+Fixture to write: `src/gherclj/sample/table_steps.clj` (namespace `gherclj.sample.table-steps`):
+
+- `"{who} acts:"` → `table-steps/acts`, docstring "What a hero does on their turn, one row per thing done.", columns `does` "what is done" `:required :one-of ["moves" "attacks" "dodges"]`, `to` "a target or a square", `roll` "the die to load" `:int`.
+- `(def creature-columns [(column "name" "who it is" :required) (column "hp" "hit points" :int)])`, used by `"the heroes:"` (docstring "Who is in the party.") and `"the monsters:"` (docstring "What the party fights.", plus `kind` "what sort of monster").
+- `"the log:"` → `table-steps/log`, declaring nothing.
+- Each helper prints the headers it receives: `acts got: does, to`, `log got: entry`.
+
+New feature steps to write: `the EDN output for {phrase:string} should have columns:` and `the JSON output for {phrase:string} should have columns:`.
+
+Checks:
+
+- `bb gherclj features/table_vocabulary.feature:23`: only declared columns, generates and runs.
+- `bb gherclj features/table_vocabulary.feature:36`: an undeclared column fails, naming the line and the declared columns.
+- `bb gherclj features/table_vocabulary.feature:51`: a missing required column fails.
+- `bb gherclj features/table_vocabulary.feature:65`: an empty required cell fails.
+- `bb gherclj features/table_vocabulary.feature:80`: a value outside `:one-of` fails, listing the allowed values.
+- `bb gherclj features/table_vocabulary.feature:95`: a non-number in an `:int` column fails.
+- `bb gherclj features/table_vocabulary.feature:109`: every problem in a run is reported, not only the first.
+- `bb gherclj features/table_vocabulary.feature:129`: a declared table step given no table fails.
+- `bb gherclj features/table_vocabulary.feature:142`: a header with no rows fails.
+- `bb gherclj features/table_vocabulary.feature:155`: a shared group is checked in every step that includes it.
+- `bb gherclj features/table_vocabulary.feature:173`: an outline is checked after substitution; the failure names the Examples row and the table row.
+- `bb gherclj features/table_vocabulary.feature:192`: `#` columns never reach the helper, declared or not.
+- `bb gherclj features/table_vocabulary.feature:211`: a step that declares nothing is not checked.
+
+Catalog:
+
+- `bb gherclj features/table_vocabulary.feature:226`: `steps` shows a table step's columns under its docstring.
+- `bb gherclj features/table_vocabulary.feature:238`: a step with a shared group shows its full list.
+- `bb gherclj features/table_vocabulary.feature:250`: `steps <word>` finds steps by a declared word.
+- `bb gherclj features/table_vocabulary.feature:256`: no columns section for a step that declares nothing.
+- `bb gherclj features/table_vocabulary.feature:261`: `steps --edn` carries the columns as data.
+- `bb gherclj features/table_vocabulary.feature:270`: `steps --json` carries the columns as data.
+- `bb gherclj features/table_vocabulary.feature:279`: `match` shows the matched step's declared columns.
+
+Also:
+
+- `:int` cells still reach the helper as strings in every framework (decision 9).
+- Unit specs for the check and the catalog output.
 - `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document the declaration, including when to use a table rather than a longer phrase.
 
 ### Second slice
+
+Not part of this bean's work. A worker stops after the first slice and marks the bean completed + `unverified`. The second slice becomes its own bean once its scenarios are drafted; the items below are its design record.
+
 
 - `:when`: a word given a value on a row whose controlling cell is not listed fails; a `:required` word missing on a row whose controlling cell is listed fails.
 - A step declares `row`s; its table is read with no header, a word used twice or not declared fails, and the helper receives a map of word → value in each framework.
@@ -174,3 +209,4 @@ A column whose header starts with `#` (`#comment`, `#why`) is for the reader. gh
 - With `:require-declarations`, a table or doc-string given to an undeclared step fails; without it, nothing changes.
 - `gherclj unused` reports declared words and `:one-of` values no feature uses.
 - A configured column or value limit is reported when exceeded.
+- `gherclj steps --brief` prints each step on one line with its declared words (`{who} acts:  does*, to, roll`). Scenarios to be drafted with the second slice.
