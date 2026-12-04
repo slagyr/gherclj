@@ -1,0 +1,80 @@
+(ns gherclj.frameworks.table-compile
+  "Compile checks for table steps. Generates a spec file for the fixture step
+   \"the party:\", writes it into a fresh temp directory beside a helper that
+   takes the table, and runs the language's own toolchain over it. Each check
+   runs only when its toolchain is on the PATH."
+  (:require [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.string :as str]
+            [gherclj.core :as core]
+            [gherclj.generator :as gen]
+            [gherclj.sample.table-render-steps]
+            [speclj.core :refer [pending should-fail]]))
+
+(def party-ir
+  "A feature with one table step; its cells hold quotes and a backslash."
+  {:source "party.feature"
+   :feature "Party"
+   :scenarios [{:scenario "Who is here"
+                :steps [{:type :given :text "the party:" :line 3
+                         :table {:headers ["name" "says"]
+                                 :rows [["Finn" "say \"hi\""]
+                                        ["Jake" "C:\\dungeon"]]
+                                 :header-line 4
+                                 :row-lines [5 6]}}]}]})
+
+(defn on-path?
+  "True when an executable named cmd is in a directory on the PATH."
+  [cmd]
+  (let [dirs (str/split (or (System/getenv "PATH") "")
+                        (re-pattern (java.util.regex.Pattern/quote java.io.File/pathSeparator)))]
+    (boolean (some #(.canExecute (io/file % cmd)) (remove str/blank? dirs)))))
+
+(defn generate
+  "Generate the party spec for framework. The fixture's step is routed through
+   a namespace of its own, so imports for this check don't reach the fixture."
+  [framework & {:keys [imports config]}]
+  (let [ns-sym (symbol (str "gherclj.table-compile." (namespace framework)))
+        steps (mapv #(assoc % :ns ns-sym) (core/steps-in-ns 'gherclj.sample.table-render-steps))]
+    (doseq [import imports
+            :when (not (some #{import} (core/helper-imports-in-ns ns-sym)))]
+      (core/register-helper-import! ns-sym import))
+    (gen/generate-spec (merge {:framework framework :step-namespaces [] :extra-steps steps} config)
+                       party-ir)))
+
+(defn- delete-tree [dir]
+  (doseq [file (reverse (file-seq dir))]
+    (.delete file)))
+
+(defn run-in
+  "Write files (relative path -> content) into a fresh temp directory, run
+   cmd there, delete the directory, and return the shell result."
+  [files cmd]
+  (let [dir (.toFile (java.nio.file.Files/createTempDirectory
+                       "gherclj-table-compile"
+                       (into-array java.nio.file.attribute.FileAttribute [])))]
+    (try
+      (doseq [[path content] files]
+        (io/make-parents (io/file dir path))
+        (spit (io/file dir path) content))
+      (apply shell/sh (concat cmd [:dir (str dir)
+                                   :env (merge (into {} (System/getenv))
+                                               {"DOTNET_CLI_TELEMETRY_OPTOUT" "1"
+                                                "DOTNET_NOLOGO" "1"
+                                                "DOTNET_SKIP_FIRST_TIME_EXPERIENCE" "1"})]))
+      (finally
+        (delete-tree dir)))))
+
+(defn should-succeed
+  "Fail with the toolchain's output unless it exited 0."
+  [{:keys [exit out err]}]
+  (when-not (zero? exit)
+    (should-fail (str "exit " exit "\n" out err))))
+
+(defmacro when-toolchain
+  "Run body when tool is on the PATH; otherwise mark the example pending,
+   saying which tool is missing."
+  [tool & body]
+  `(if (on-path? ~tool)
+     (do ~@body)
+     (pending (str ~tool " is not on the PATH, so this compile check is skipped"))))

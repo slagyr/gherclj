@@ -1,6 +1,7 @@
 (ns gherclj.frameworks.java.junit5-spec
   (:require [gherclj.framework :as fw]
             [gherclj.frameworks.java.junit5]
+            [gherclj.frameworks.table-compile :as tc]
             [speclj.core :refer :all]))
 
 (def config {:framework :java/junit5})
@@ -22,6 +23,24 @@
     (it "escapes backslashes in cells"
       (should= "party(new String[][] {{\"path\"}, {\"C:\\\\dungeon\"}});"
                (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
+
+  (context "compiling a generated table step"
+
+    (it "compiles with javac against a helper taking String[][] table"
+      (tc/when-toolchain "javac"
+        (tc/should-succeed
+          (tc/run-in {"airlock/PartyTest.java"
+                      (tc/generate :java/junit5 :imports ["static airlock.TableHelpers.party"])
+                      "airlock/TableHelpers.java"
+                      "package airlock;\n\npublic class TableHelpers {\n    public static void party(String[][] table) {}\n}\n"
+                      ;; Stand-ins for the JUnit annotations, so no JUnit jar is needed.
+                      "org/junit/jupiter/api/Test.java"
+                      "package org.junit.jupiter.api;\n\npublic @interface Test {}\n"
+                      "org/junit/jupiter/api/DisplayName.java"
+                      "package org.junit.jupiter.api;\n\npublic @interface DisplayName { String value(); }\n"}
+                     ["javac" "-d" "classes"
+                      "airlock/PartyTest.java" "airlock/TableHelpers.java"
+                      "org/junit/jupiter/api/Test.java" "org/junit/jupiter/api/DisplayName.java"])))))
 
   (context "run-specs"
 

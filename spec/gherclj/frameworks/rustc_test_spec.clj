@@ -3,6 +3,7 @@
             [clojure.string :as str]
             [gherclj.framework :as fw]
             [gherclj.frameworks.rust.rustc-test :as rust]
+            [gherclj.frameworks.table-compile :as tc]
             [speclj.core :refer :all]))
 
 (rust/scenario-setup! "let mut subject = sample_app::SampleAppSteps::new();")
@@ -95,6 +96,15 @@
         (should (str/includes? result "let mut subject = sample_app::SampleAppSteps::new();"))
         (should (str/includes? result "clean_db();"))
         (should (str/includes? result "log_in();")))))
+
+  (context "compiling a generated table step"
+
+    (it "compiles with rustc --test against a helper taking table: &[&[&str]]"
+      (tc/when-toolchain "rustc"
+        (tc/should-succeed
+          (tc/run-in {"party_test.rs" (tc/generate :rust/rustc-test)
+                      "check.rs"      "fn party(_table: &[&[&str]]) {}\n\ninclude!(\"party_test.rs\");\n"}
+                     ["rustc" "--edition=2021" "--test" "check.rs" "-o" "check"])))))
 
   (context "run-specs"
 

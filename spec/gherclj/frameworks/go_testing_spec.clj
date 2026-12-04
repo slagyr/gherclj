@@ -1,6 +1,7 @@
 (ns gherclj.frameworks.go.testing-spec
   (:require [gherclj.framework :as fw]
             [gherclj.frameworks.go.testing]
+            [gherclj.frameworks.table-compile :as tc]
             [speclj.core :refer :all]))
 
 (def config {:framework :go/testing :output-dir "tmp/generated"})
@@ -22,6 +23,16 @@
     (it "escapes backslashes in cells"
       (should= "Party([][]string{{\"path\"}, {\"C:\\\\dungeon\"}})"
                (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
+
+  (context "compiling a generated table step"
+
+    (it "type-checks with go vet against a helper taking table [][]string"
+      (tc/when-toolchain "go"
+        (tc/should-succeed
+          (tc/run-in {"go.mod"        "module party\n\ngo 1.18\n"
+                      "party.go"      "package party\n\nfunc Party(table [][]string) {}\n"
+                      "party_test.go" (tc/generate :go/testing :config {:go-package "party"})}
+                     ["go" "vet" "./..."])))))
 
   (context "run-specs"
 

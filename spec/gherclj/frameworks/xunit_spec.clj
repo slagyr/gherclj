@@ -4,6 +4,7 @@
             [gherclj.sample.csharp-app-steps]
             [gherclj.framework :as fw]
             [gherclj.frameworks.csharp.xunit :as xunit]
+            [gherclj.frameworks.table-compile :as tc]
             [speclj.core :refer :all]))
 
 (xunit/project-reference! "lib/SampleApp.csproj")
@@ -99,6 +100,25 @@
         (should (str/includes? result "var subject = new SampleAppSteps();"))
         (should (str/includes? result "CleanDb();"))
         (should (str/includes? result "LogIn();")))))
+
+  (context "compiling a generated table step"
+
+    (it "builds with dotnet against a helper taking string[][] table"
+      (tc/when-toolchain "dotnet"
+        (let [sdk-major (first (str/split (str/trim (:out (clojure.java.shell/sh "dotnet" "--version"))) #"\."))]
+          (tc/should-succeed
+            (tc/run-in {"Party.csproj"
+                        (str "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
+                             "  <PropertyGroup><TargetFramework>net" sdk-major ".0</TargetFramework></PropertyGroup>\n"
+                             "</Project>\n")
+                        "party_test.cs"
+                        (tc/generate :csharp/xunit :imports ["static Generated.TableHelpers"])
+                        "TableHelpers.cs"
+                        "namespace Generated\n{\n    public static class TableHelpers\n    {\n        public static void Party(string[][] table) {}\n    }\n}\n"
+                        ;; A stand-in for xUnit's [Fact], so no package restore is needed.
+                        "Xunit.cs"
+                        "namespace Xunit\n{\n    public class FactAttribute : System.Attribute { public string Skip { get; set; } }\n}\n"}
+                       ["dotnet" "build" "--nologo"]))))))
 
   (context "run-specs"
 
