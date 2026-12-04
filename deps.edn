@@ -6,7 +6,9 @@
   :aliases
   {:test        {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}}
    :spec        {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "speclj.main" "-c" "spec/gherclj" "-c" "target/gherclj/generated" "-s" "src"]}
+                 :main-opts  ["-m" "speclj.main" "-c" "spec/gherclj" "-c" "target/gherclj/generated" "-s" "src" "-t" "~slow"]}
+   :spec-slow   {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
+                 :main-opts  ["-m" "speclj.main" "-c" "spec/gherclj" "-s" "src" "-t" "slow"]}
    :features    {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
                  :main-opts  ["-m" "gherclj.main" "-t" "~wip"]}
    :features-ct {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}

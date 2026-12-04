@@ -102,6 +102,7 @@
         (should (str/includes? result "LogIn();")))))
 
   (context "compiling a generated table step"
+    (tags :slow)
 
     (it "builds with dotnet against a helper taking string[][] table"
       (tc/when-toolchain "dotnet"

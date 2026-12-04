@@ -2,14 +2,15 @@
   "Compile checks for table steps. Generates a spec file for the fixture step
    \"the party:\", writes it into a fresh temp directory beside a helper that
    takes the table, and runs the language's own toolchain over it. Each check
-   runs only when its toolchain is on the PATH."
+   runs only when its toolchain is on the PATH. The checks are tagged :slow:
+   `bb spec` skips them, `bb spec-slow` and `bb test-all` run them."
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gherclj.core :as core]
             [gherclj.generator :as gen]
             [gherclj.sample.table-render-steps]
-            [speclj.core :refer [pending should-fail]]))
+            [speclj.core :refer [pending should-fail should=]]))
 
 (def party-ir
   "A feature with one table step; its cells hold quotes and a backslash."
@@ -66,9 +67,10 @@
         (delete-tree dir)))))
 
 (defn should-succeed
-  "Fail with the toolchain's output unless it exited 0."
+  "Assert the toolchain exited 0; on failure, show its output."
   [{:keys [exit out err]}]
-  (when-not (zero? exit)
+  (if (zero? exit)
+    (should= 0 exit)
     (should-fail (str "exit " exit "\n" out err))))
 
 (defmacro when-toolchain

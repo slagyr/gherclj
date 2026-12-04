@@ -25,6 +25,7 @@
                (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
   (context "compiling a generated table step"
+    (tags :slow)
 
     (it "type-checks with go vet against a helper taking table [][]string"
       (tc/when-toolchain "go"

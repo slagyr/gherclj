@@ -1,11 +1,13 @@
 ---
 # gherclj-a680
 title: Tables reach Go, Java, C#, Rust and Bash helpers as data, not an EDN string
-status: in-progress
+status: completed
 type: bug
 priority: normal
+tags:
+    - unverified
 created_at: 2026-12-04T20:50:45Z
-updated_at: 2026-12-04T23:01:12Z
+updated_at: 2026-12-04T23:17:30Z
 ---
 
 ## Problem
@@ -87,6 +89,7 @@ Out of scope: Gherkin cell escapes (`\|`, `\n`, `\\`), which gherclj's parser do
 - **Docs:** CHANGES entry under Unreleased as a breaking fix with each helper signature; README "What a table helper receives" under Supported frameworks (the README has no per-framework sections, so one table covers all eleven), with the Bash reading recipe, checked in /bin/bash 3.2 against a generated script with empty cells.
 - **Choices made where the bean was open:** compile checks use small temp-dir helpers rather than the space-airlock examples, which have no table helpers; the Bash refusal reuses the table-problems error path.
 - `@wip` removed; all six scenarios pass.
+- **Compile checks tagged `:slow`** (after the speed failure at ad4663b): `bb spec` and `clj -M:spec` pass `-t ~slow`; a new `bb spec-slow` task (and `clj -M:spec-slow` alias) runs only them; `bb test` and `bb test-all` run them last, so a compile break is still caught. A passing check now counts an assertion (`should= 0 exit`), and a failing one still shows the toolchain output.
 
 ## Exceptions
 
@@ -117,3 +120,7 @@ Checks 6 and 7 were not evaluated, because the procedure stops at the first fail
 - Or have Micah approve the roughly 5s dotnet check and record it under `## Exceptions`.
 
 **Informational, not blocking:** a compile-check example counts 0 assertions when it passes, because `should-succeed` calls `should-fail` only on a non-zero exit. Something like `(should= 0 exit)` with the toolchain output in the message would make passes count.
+
+## Response to verification (ad4663b)
+
+Fixed check 5 the way Micah chose: the four compile checks (go vet, javac, dotnet build, rustc) are tagged `:slow` and left out of the everyday spec loop. `bb spec` went from 3.6 to 7.7s (two runs at ad4663b, 460 examples) to 0.07s (456 examples, 877 assertions, real time 0.31s). `bb spec-slow` runs the four checks in about 3.5s (4 examples, 4 assertions). `bb test-all` includes them under both bb and clj, run last: a second speclj run in one bb process reloads the spec files and registers their steps twice, so feature runs after it saw ambiguous steps. `bb test` runs spec, features, then spec-slow; it used to stop after `spec`, because speclj ends a passing run by throwing `:babashka/exit 0`, so it had never run the features. It now carries on past that, as `test-all` does. Also took the informational note: a passing compile check now counts one assertion. README's dev commands list `bb spec-slow`; AGENTS.md's release step no longer says "6 combinations".

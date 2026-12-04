@@ -25,6 +25,7 @@
                (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
   (context "compiling a generated table step"
+    (tags :slow)
 
     (it "compiles with javac against a helper taking String[][] table"
       (tc/when-toolchain "javac"

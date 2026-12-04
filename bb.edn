@@ -29,9 +29,13 @@
                                          :framework       :clojure/speclj
                                          :verbose         true})}
 
-  spec          {:doc      "Run unit specs"
+  spec          {:doc      "Run unit specs, except those tagged :slow"
                  :requires ([speclj.main :as speclj])
-                 :task     (speclj/-main "-c" "spec/gherclj" "-s" "src")}
+                 :task     (speclj/-main "-c" "spec/gherclj" "-s" "src" "-t" "~slow")}
+
+  spec-slow     {:doc      "Run only the unit specs tagged :slow (toolchain compile checks)"
+                 :requires ([speclj.main :as speclj])
+                 :task     (speclj/-main "-c" "spec/gherclj" "-s" "src" "-t" "slow")}
 
   features      {:doc      "Run feature specs (parse, generate, execute)"
                  :requires ([gherclj.main :as main])
@@ -57,8 +61,13 @@
                                          (concat ["-F" "clojure/test" "-t" "~wip"] *command-line-args*))]
                               (apply main/-main args))}
 
-  test          {:doc  "Run all tests (unit specs + feature specs)"
-                 :task (do (run 'spec) (run 'features))}
+  test          {:doc  "Run all tests (unit specs, feature specs, then slow unit specs)"
+                 ;; speclj ends a passing run by throwing :babashka/exit 0; carry on past it.
+                 :task (doseq [t ['spec 'features 'spec-slow]]
+                         (try (run t)
+                              (catch Throwable e
+                                (when-not (= 0 (:babashka/exit (ex-data e)))
+                                  (throw e)))))}
 
   mutate        {:doc      "Run mutation testing"
                  :requires ([clj-mutate.core])
@@ -117,6 +126,11 @@
                          (run! "clj -M:features" (fn [] (clojure "-M:features")))
                          (run! "bb features-ct" (fn [] (run 'features-ct)))
                          (run! "clj -M:features-ct" (fn [] (clojure "-M:features-ct")))
+                         ;; Slow specs last: a second speclj run in this process reloads
+                         ;; the spec files and registers their steps twice, which would
+                         ;; make the in-process feature runs above see ambiguous steps.
+                         (run! "bb spec-slow" (fn [] (run 'spec-slow)))
+                         (run! "clj -M:spec-slow" (fn [] (clojure "-M:spec-slow")))
                          (if (seq (deref failed))
                            (do (println (str "\nFAILED: " (clojure.string/join ", " (deref failed))))
                                (throw (ex-info "test-all failed" {:failed (deref failed)})))

@@ -98,6 +98,7 @@
         (should (str/includes? result "log_in();")))))
 
   (context "compiling a generated table step"
+    (tags :slow)
 
     (it "compiles with rustc --test against a helper taking table: &[&[&str]]"
       (tc/when-toolchain "rustc"

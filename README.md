@@ -737,8 +737,10 @@ The following skills are available for AI coding agents working with gherclj:
 ```bash
 bb parse      # Parse .feature files → EDN IR (writes to disk; explicit two-stage flow)
 bb generate   # Generate spec files from EDN (reads disk; pair with `bb parse`)
-bb spec       # Run unit specs
+bb spec       # Run unit specs, except those tagged :slow
+bb spec-slow  # Run only the :slow unit specs: compile checks for Go, Java, C# and Rust (each pending when its toolchain is missing)
 bb features   # Run feature specs (in-memory parse + generate + execute, excludes @wip by default)
-bb test       # Run all tests
+bb test       # Run all tests, slow specs included
+bb test-all   # Run every spec and feature run under both bb and clj, slow specs included
 bb clean      # Remove generated files
 ```

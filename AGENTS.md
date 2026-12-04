@@ -56,7 +56,7 @@ Pass removes the tag; fail reopens to `in-progress` with notes.
 
 When the user asks to bump/tag/release a version:
 
-1. **Run `bb test-all`** — all 6 combinations must pass
+1. **Run `bb test-all`** — every run must pass (specs, slow specs, features and features-ct, each under bb and clj)
 2. **Update CHANGES.md** — add a new section at the top with the version and bullet points summarizing changes since the last tag
 3. **Update `resources/gherclj/VERSION`** — write the new X.Y.Z (no leading `v`)
 4. **Update README.md** — replace git coordinates with the new tag and `"PENDING"` as the sha
