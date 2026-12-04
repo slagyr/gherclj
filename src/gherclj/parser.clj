@@ -51,15 +51,28 @@
   [entry]
   (when (map? entry) (:line entry)))
 
+(defn- comment-header?
+  "A column whose header starts with # is for the reader, not the helper."
+  [header]
+  (str/starts-with? header "#"))
+
+(defn- drop-comment-columns
+  "Remove comment columns from parsed table lines (header first)."
+  [parsed]
+  (let [keep-idxs (keep-indexed (fn [idx header] (when-not (comment-header? header) idx))
+                                (first parsed))]
+    (mapv (fn [cells] (mapv #(nth cells % "") keep-idxs)) parsed)))
+
 (defn- attach-table
   "Attach parsed table data to an IR node, if table-lines are present.
    Table lines may be plain strings or {:text :line} maps. When lines are
-   present, :header-line and :row-lines are recorded for failure provenance."
+   present, :header-line and :row-lines are recorded for failure provenance.
+   Comment columns (header starts with #) are dropped."
   [ir-node table-lines]
   (if (seq table-lines)
     (let [texts  (mapv entry-text table-lines)
           lines  (mapv entry-line table-lines)
-          parsed (mapv parse-table-line texts)
+          parsed (drop-comment-columns (mapv parse-table-line texts))
           table  (cond-> {:headers (first parsed)
                           :rows (vec (rest parsed))}
                    (first lines) (assoc :header-line (first lines))
@@ -398,17 +411,19 @@
   (let [parsed-steps (:steps (parse-scenario-lines lines))
         examples-table (mapv (comp parse-table-line entry-text) examples-lines)
         headers (first examples-table)
-        rows (rest examples-table)]
-    (mapv (fn [row]
+        rows (rest examples-table)
+        row-lines (map entry-line (rest examples-lines))]
+    (mapv (fn [row example-line]
             (let [row-map (zipmap headers row)
                   scenario-name (str title " — " (str/join ", " row))
                   expanded-steps (mapv #(substitute-step % row-map) parsed-steps)]
               (attach-rule-fields
                 (cond-> {:scenario scenario-name :steps expanded-steps}
                   line (assoc :line line)
+                  example-line (assoc :example-line example-line)
                   (seq tags) (assoc :tags tags))
                 entry)))
-          rows)))
+          rows row-lines)))
 ;; --- Public API ---
 
 (defn parse-feature

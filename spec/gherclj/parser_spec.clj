@@ -76,6 +76,33 @@
         (should= 5 (:header-line table))
         (should= [6 7] (:row-lines table))))
 
+    (it "drops comment columns, whose header starts with #, from a step's table"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Tables\n"
+                      "\n"
+                      "  Scenario: With comments\n"
+                      "    Given users:\n"
+                      "      | #note  | name  | #why     | role  |\n"
+                      "      | first  | alice | the boss | admin |\n"
+                      "      | second | bob   | a guest  | guest |\n"))
+            table (:table (first (:steps (first (:scenarios ir)))))]
+        (should= ["name" "role"] (:headers table))
+        (should= [["alice" "admin"] ["bob" "guest"]] (:rows table))
+        (should= 5 (:header-line table))
+        (should= [6 7] (:row-lines table))))
+
+    (it "keeps a table whose headers are all ordinary words unchanged"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Tables\n"
+                      "\n"
+                      "  Scenario: No comments\n"
+                      "    Given users:\n"
+                      "      | name  | ro#le |\n"
+                      "      | alice | admin |\n"))
+            table (:table (first (:steps (first (:scenarios ir)))))]
+        (should= ["name" "ro#le"] (:headers table))
+        (should= [["alice" "admin"]] (:rows table))))
+
     (it "records line numbers on background steps"
       (let [ir (parser/parse-feature
                  (str "Feature: BG\n"
@@ -424,6 +451,19 @@
             table (:table (first (:steps (first (:scenarios ir)))))]
         (should= ["key" "actual"] (:headers table))
         (should= [["status" "sound"]] (:rows table))))
+
+    (it "records the feature line of the Examples row each scenario came from"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Login\n"
+                      "\n"
+                      "  Scenario Outline: Login with role\n"
+                      "    Given a user \"<name>\"\n"
+                      "\n"
+                      "    Examples:\n"
+                      "      | name  |\n"
+                      "      | alice |\n"
+                      "      | bob   |\n"))]
+        (should= [8 9] (mapv :example-line (:scenarios ir)))))
 
     (it "substitutes placeholders in a step's doc-string"
       (let [ir (parser/parse-feature
