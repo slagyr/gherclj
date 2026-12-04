@@ -328,6 +328,42 @@ Step definitions are written in Clojure, but the production code they exercise �
 
 Working examples for every supported framework live under [`examples/space-airlock/`](examples/space-airlock/) — one shared feature suite, eleven native implementations.
 
+### What a table helper receives
+
+A step's table reaches the helper as its last argument, as data the language reads without parsing. Cells are always strings. For this step, routed to `party`:
+
+```gherkin
+Given the party:
+  | name | says     |
+  | Finn | say "hi" |
+```
+
+| Framework               | Generated call                                                      | Helper takes                       |
+|-------------------------|---------------------------------------------------------------------|------------------------------------|
+| `:clojure/speclj`, `:clojure/test` | `(party {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] …})` | a map: `{:keys [headers rows]}` |
+| `:python/pytest`        | `party({'headers': ['name', 'says'], 'rows': [['Finn', 'say "hi"']], …})` | a dict with `'headers'` and `'rows'` |
+| `:ruby/rspec`           | `party({'headers' => ['name', 'says'], 'rows' => [...], …})`         | a hash with `'headers'` and `'rows'` |
+| `:javascript/node-test`, `:typescript/node-test` | `party({"headers": ['name', 'says'], "rows": [...], …})` | an object with `headers` and `rows` |
+| `:go/testing`           | `Party([][]string{{"name", "says"}, {"Finn", "say \"hi\""}})`        | `table [][]string`                 |
+| `:java/junit5`          | `party(new String[][] {{"name", "says"}, {"Finn", "say \"hi\""}});`  | `String[][] table`                 |
+| `:csharp/xunit`         | `Party(new[] { new[] { "name", "says" }, new[] { "Finn", "say \"hi\"" } });` | `string[][] table`         |
+| `:rust/rustc-test`      | `party(&[&["name", "says"], &["Finn", "say \"hi\""]]);`              | `table: &[&[&str]]`                |
+| `:bash/testing`         | `party $'name\tsays\nFinn\tsay "hi"'`                                | one argument: a line per row, cells separated by a tab |
+
+In Go, Java, C# and Rust the table is a grid with the header as row 0: `table[0]` is the headers, the rest are rows. The maps also carry the feature lines of the header and rows (`header-line`, `row-lines`), which Clojure's failure messages use. A Bash helper reads the lines like this, and gherclj refuses to generate a Bash spec for a cell that holds a tab:
+
+```bash
+party() {
+  local first=1
+  while IFS=$'\t' read -r -a cells; do
+    if (( first )); then headers=("${cells[@]}"); first=0; continue; fi
+    echo "${cells[0]} says ${cells[1]}"
+  done <<< "$1"
+}
+```
+
+`read` treats a tab as whitespace, so it merges empty cells: the row `| Finn | | hi |` reads as two cells, not three. If a table can have empty cells, split each line yourself instead of relying on `IFS=$'\t'`.
+
 ## Configuration
 
 gherclj reads configuration from `gherclj.edn` (project root or classpath), with CLI flags as overrides.
