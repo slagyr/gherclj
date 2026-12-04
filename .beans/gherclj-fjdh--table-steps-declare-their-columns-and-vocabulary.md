@@ -215,6 +215,8 @@ Not part of this bean's work. A worker stops after the first slice and marks the
 
 - `features/table_vocabulary.feature`, commit 9f1b6d9 (Micah, 2026-12-04 review): table problems go to stderr like gherclj's other errors. In the ten problem scenarios, `Then the output should contain lines:` becomes `Then the error output should contain lines:`, and the two `And the output should not contain …` checks for problem text (`"battle.feature:8"`, `"unknown column"`) become `And the error output should not contain …`. The expected text of every line is unchanged.
 
+- `features/table_vocabulary.feature`, follow-up after verify (Micah, 2026-12-04): "A table that uses only declared columns generates and runs" gains `Then the output should contain "acts got: does, to, roll"` before the exit-code check (now `And`), so it shows the helper ran with the declared columns. Nothing else changes.
+
 ## Summary of Changes
 
 First slice implemented; the second slice is untouched.

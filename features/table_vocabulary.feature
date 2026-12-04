@@ -30,7 +30,8 @@ Feature: Table vocabulary
             | attacks | Grik | 17   |
       """
     When running gherclj with "-f features -s gherclj.sample.table-steps"
-    Then the exit code should be zero
+    Then the output should contain "acts got: does, to, roll"
+    And the exit code should be zero
 
   Scenario: An undeclared column fails generation and lists the declared ones
     Given the feature "battle.feature" contains:
