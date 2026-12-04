@@ -213,6 +213,10 @@ Not part of this bean's work. A worker stops after the first slice and marks the
 - A configured column or value limit is reported when exceeded.
 - `gherclj steps --brief` prints each step on one line with its declared words (`{who} acts:  does*, to, roll`). Scenarios to be drafted with the second slice.
 
+## Exceptions
+
+- `features/table_vocabulary.feature`, commit 9f1b6d9 (Micah, 2026-12-04 review): table problems go to stderr like gherclj's other errors. In the ten problem scenarios, `Then the output should contain lines:` becomes `Then the error output should contain lines:`, and the two `And the output should not contain …` checks for problem text (`"battle.feature:8"`, `"unknown column"`) become `And the error output should not contain …`. The expected text of every line is unchanged.
+
 ## Summary of Changes
 
 First slice implemented; the second slice is untouched.
