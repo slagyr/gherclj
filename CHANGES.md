@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- **Table steps declare their columns**: `defgiven`/`defwhen`/`defthen` accept `(column name description & options)` declarations after the docstring, with `:required`, `:int` and `:one-of [...]`. `column` returns data and a step accepts vectors of columns, so a shared group is an ordinary `def`. At generation time, before any spec is written, gherclj checks every table given to a declared step (unknown column, missing required column, empty required cell, value outside `:one-of`, non-number in an `:int` column, header with no rows, no table at all), reports every problem with its `file:line` and exits non-zero. Outline scenarios are checked after substitution and name the Examples row. `:int` is validated, never coerced. Steps that declare nothing behave as before. `gherclj steps` (text, `--edn`, `--json`) and `gherclj match` show the declared columns, and the `steps` keyword filter matches them. First slice of gherclj-fjdh; `row` tables, `:when`, `doc-string` and the measures come later.
+- **Comment columns are dropped**: a step-table column whose header starts with `#` is removed by the parser, so no helper sees it, declared or not, in any framework.
+
 ## v1.6.0
 
 - **Test runners write straight to the terminal**: the bash, xunit, go, junit5, JavaScript and TypeScript node-test, pytest, rspec and rust runners start their test runner through `gherclj.framework/run-process!`, which inherits gherclj's stdin, stdout and stderr. Previously `clojure.java.shell/sh` captured the output and printed it only after the runner exited. Results now stream as the runner produces them, and runners that color at a terminal (node, pytest, go, …) now do. When gherclj's own output is piped (CI, agents), the runner sees the pipe and stays plain. The exception thrown on failure keeps its message and `:exit` (and `:file`), but no longer carries `:stderr`, which went to the terminal.

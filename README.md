@@ -76,9 +76,9 @@ The `features/` directory is the default; configure a different location with `:
 A step definition is a **single-line routing entry** that maps a Gherkin phrase to a helper function. The macro signature is intentionally constrained:
 
 ```clojure
-(defgiven phrase helper-ref [docstring])
-(defwhen  phrase helper-ref [docstring])
-(defthen  phrase helper-ref [docstring])
+(defgiven phrase helper-ref [docstring] [column...])
+(defwhen  phrase helper-ref [docstring] [column...])
+(defthen  phrase helper-ref [docstring] [column...])
 ```
 
 There is no body and no arg vector. Helpers are plain Clojure functions; the macro builds the call mechanically from the matched template args.
@@ -150,6 +150,66 @@ Steps that match a Gherkin table or doc-string receive it as a final argument; t
 ;; routing
 (defgiven "the following users:" auth/setup-users!)
 ```
+
+#### Declaring a table's columns
+
+A table step can declare the words its table takes, one `column` per word, after the docstring. Each line is a name, a description for the catalog, then any of `:required`, `:int` and `:one-of [...]`:
+
+```clojure
+(ns myapp.features.steps.battle
+  (:require [gherclj.core :refer [defgiven defwhen column helper!]]
+            [myapp.features.helpers.battle]))
+
+(defwhen "{who} acts:" battle/acts
+  "What a hero does on their turn, one row per thing done."
+  (column "does" "what is done" :required :one-of ["moves" "attacks" "dodges"])
+  (column "to"   "a target or a square")
+  (column "roll" "the die to load" :int))
+```
+
+```gherkin
+When Finn acts:
+  | does    | to   | roll |
+  | moves   | 4,3  |      |
+  | attacks | Grik | 17   |
+```
+
+- `:required` — the column must be present and none of its cells empty.
+- `:int` — a non-empty cell must be a whole number. Cells are checked, never coerced: helpers still receive strings, in every framework.
+- `:one-of [...]` — a non-empty cell must be one of the listed values.
+
+`column` returns plain data, and a step accepts lists of columns too, so words shared by several steps are an ordinary `def`:
+
+```clojure
+(def creature-columns [(column "name" "who it is" :required)
+                       (column "hp" "hit points" :int)])
+
+(defgiven "the heroes:" battle/heroes
+  "Who is in the party."
+  creature-columns)
+
+(defgiven "the monsters:" battle/monsters
+  "What the party fights."
+  creature-columns
+  (column "kind" "what sort of monster"))
+```
+
+gherclj checks every table given to a declared step when it generates specs, before any spec is written or run. It reports every problem in the run with its feature file and line, then exits non-zero:
+
+```
+battle.feature:5: "casts" is not allowed in column "does" for "{who} acts:"
+  Allowed: moves, attacks, dodges
+battle.feature:8: unknown column "rolls" for "{who} acts:"
+  Declared columns: does, to, roll
+
+2 table problems; no specs were generated.
+```
+
+The checks: a column the step does not declare, a missing `:required` column or an empty cell in one, a cell outside `:one-of` or not a whole number where `:int`, a table with a header and no rows, and a declared step given no table at all. A Scenario Outline is checked after its placeholders are filled in, and the message names the Examples row and the table row. A step that declares no columns is not checked and behaves exactly as before, so adoption is step by step.
+
+**Comment columns.** A column whose header starts with `#` (`#why`, `#note`) is for the reader. gherclj drops it before any helper sees the table, for every step, declared or not.
+
+**Table or longer phrase?** A detail that modifies an action fits the phrase (`When Finn attacks Grik with a longsword`). A record with several fields, or a list of such records, fits a table with declared columns.
 
 ### 4. Configure and run
 
@@ -383,13 +443,25 @@ Then:
   the response status should be {status:int}  (auth_steps.clj:20)
 ```
 
+A step that declares its table's columns lists them under its docstring, `*` marking a required word:
+
+```
+When:
+  {who} acts:  (battle_steps.clj:12)
+    What a hero does on their turn, one row per thing done.
+    columns
+      does *  what is done          moves | attacks | dodges
+      to      a target or a square
+      roll    the die to load       whole number
+```
+
 **Type filters** (`--given`, `--when`, `--then`) are additive — each flag includes that type; no flags means all types:
 
 ```bash
 gherclj -s myapp.features.steps.* steps --given --when   # Given + When only
 ```
 
-**Keyword filter** — pass a word as a positional argument to narrow results by phrase or docstring:
+**Keyword filter** — pass a word as a positional argument to narrow results by phrase, docstring or declared column (name, description or allowed value):
 
 ```bash
 gherclj -s myapp.features.steps.* steps crew   # only steps mentioning "crew"
@@ -401,7 +473,7 @@ gherclj -s myapp.features.steps.* steps crew   # only steps mentioning "crew"
 gherclj -s myapp.features.steps.* steps --no-color
 ```
 
-**Machine-readable output** — `--json` and `--edn` emit the catalog in pretty-printed structured form (kebab-case in both, mutually exclusive). Existing filters compose:
+**Machine-readable output** — `--json` and `--edn` emit the catalog in pretty-printed structured form (kebab-case in both, mutually exclusive). Each step carries its `columns` (name, description, required, type, values; empty when none are declared). Existing filters compose:
 
 ```bash
 gherclj -s myapp.features.steps.* steps --json --given
@@ -433,6 +505,8 @@ Matched step:
 Args:
   name (string) = "alice"
 ```
+
+When the matched step declares columns, `match` lists them under `Columns:` in the same layout as `gherclj steps`.
 
 Matching is type-blind, in line with Cucumber semantics. A leading Gherkin keyword (`Given`/`When`/`Then`/`And`/`But`) is stripped from the input but does not constrain the search — a stepdef registered as `defwhen` will match a phrase pasted with a leading `Given`. The keyword is narrative; the regex/template is identity.
 

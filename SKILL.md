@@ -257,6 +257,46 @@ Skip docstrings on trivial matchers (`the exit code is N`) — the phrase is
 the contract. Docstrings surface in `gherclj steps` output, so they're the
 first thing the next agent reads.
 
+## Table Steps Declare Their Columns
+
+When a step takes a table, declare its words after the docstring, one
+`column` per word, instead of describing them in prose or validating
+headers in the helper:
+
+```clojure
+(ns myapp.features.steps.battle
+  (:require [gherclj.core :refer [defwhen column helper!]]
+            [myapp.features.helpers.battle]))
+
+(defwhen "{who} acts:" battle/acts
+  "What a hero does on their turn, one row per thing done."
+  (column "does" "what is done" :required :one-of ["moves" "attacks" "dodges"])
+  (column "to"   "a target or a square")
+  (column "roll" "the die to load" :int))
+```
+
+- A line is a name, a description for the catalog, then any of
+  `:required`, `:int`, `:one-of [...]`. Nothing else: anything cleverer
+  stays in the helper.
+- `:int` is checked, never coerced. The helper still receives strings.
+- Words shared by several steps go in an ordinary `def` holding a vector
+  of columns; pass the var where a column would go.
+- gherclj checks every table given to a declared step at generation time
+  and fails the run with `file:line` for each problem: unknown column,
+  missing required column or empty required cell, a value outside
+  `:one-of`, a non-number in an `:int` column, a header with no rows, or
+  no table at all. Don't re-check headers in the helper.
+- Columns whose header starts with `#` are comments for the reader;
+  gherclj drops them before any helper sees the table.
+- `gherclj steps`, `--edn`/`--json` and `gherclj match` show the
+  declared columns; `gherclj steps <word>` finds steps by column name.
+
+**Table or longer phrase?** A detail that modifies an action fits the
+phrase (`When Finn attacks Grik with a longsword`). A record with several
+fields, or a list of such records, fits a table with declared columns.
+Before adding a new one-off sentence, check whether an existing table
+step already takes the words you need.
+
 ## Discovering and Auditing Steps
 
 ```bash
