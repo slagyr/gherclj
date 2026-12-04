@@ -1,13 +1,11 @@
 ---
 # gherclj-a680
 title: Tables reach Go, Java, C#, Rust and Bash helpers as data, not an EDN string
-status: completed
+status: in-progress
 type: bug
 priority: normal
-tags:
-    - unverified
 created_at: 2026-12-04T20:50:45Z
-updated_at: 2026-12-04T22:56:49Z
+updated_at: 2026-12-04T23:01:12Z
 ---
 
 ## Problem
@@ -94,3 +92,28 @@ Out of scope: Gherkin cell escapes (`\|`, `\n`, `\\`), which gherclj's parser do
 
 - `features/generation/table_rendering.feature`, Python scenario (line 58): the expected text now stops after the rows, `party({'headers': ['name', 'says'], 'rows': [['Finn', 'say "hi"']]`. The original `…]]})` was a planning mistake: a parsed table also carries `:header-line` and `:row-lines`, which Python has always rendered, so it contradicted "Python output is unchanged". Approved 2026-12-04, Micah.
 - `features/generation/table_rendering.feature`, Bash scenario (line 52) and the feature description: the cell separator changed from a tab to `\x1f` (decision 1 amendment), so the expected text is now `party $'name\x1fsays\nFinn\x1fsay "hi"'`. Approved 2026-12-04, Micah.
+
+
+
+## Verification failed
+
+HEAD: ad4663b341b1daf20e0dc41cea9bd40ed9aa42cb
+Working tree: clean
+
+Checks 1 to 4 pass. Check 5 (test speed) fails.
+
+1. **Feature file.** Since 7119c14 the only edits are the two listed under `## Exceptions` (03cfd73: the Bash separator and the Python expected text) and the `@wip` removal (ad4663b). OK.
+2. **Tests.** Cleared `target/gherclj/generated/` first. `bb test-all` is green: `bb spec` and `clj -M:spec` 460 examples, 0 failures, 877 assertions; `bb features` and `clj -M:features` 269 examples, 0 failures, 469 assertions; both features-ct runs pass. `bb gherclj features/generation/table_rendering.feature` gives 6 examples, 0 failures, 18 assertions.
+   - The six scenarios really assert. I changed the Go and Bash expected values locally, and exactly those two scenarios failed. I also changed `java-table` to emit `new String[] {`, which failed the Java scenario and four JUnit specs, the javac compile check among them. Both changes were reverted.
+   - The flat 469 is a counting quirk in the full run, not missing assertions. Run one feature file at a time, the assertions add up to 647 at 7119c14 and 665 at HEAD. The +18 all come from table_rendering, and every other file's counts are unchanged. The quirk predates this bean and is worth its own bean.
+3. **Output.** Clean: only dots and summaries.
+4. **Smells.** Nothing blocking. The compile checks shell out to toolchains in a temp directory that gets deleted, with no sleeps, network, time or order dependence.
+5. **Speed: FAIL.** On this machine `bb spec` went from 0.08s (428 examples at 7119c14) to 5.9s (460 examples), measured twice each. The example "builds with dotnet against a helper taking string[][] table" (spec/gherclj/frameworks/xunit_spec.clj) takes 5.3s on its own, against the speclj baseline `:max-ms-per-example 500`. The suite average is 12.9 ms per example, against a baseline of 0.2 (limit 0.3). The javac (0.38s), go vet (0.09s) and rustc (0.09s) checks are each under the max. No `## Exceptions` entry covers the timing.
+
+Checks 6 and 7 were not evaluated, because the procedure stops at the first failure.
+
+**Ways forward** (the worker's or Micah's choice):
+- Keep the compile checks out of the default spec loop. For example, tag them `(tags :slow)`, exclude that tag in `bb spec` and `clj -M:spec`, and run them from `test-all` or a task of their own.
+- Or have Micah approve the roughly 5s dotnet check and record it under `## Exceptions`.
+
+**Informational, not blocking:** a compile-check example counts 0 assertions when it passes, because `should-succeed` calls `should-fail` only on a non-zero exit. Something like `(should= 0 exit)` with the toolchain output in the message would make passes count.
