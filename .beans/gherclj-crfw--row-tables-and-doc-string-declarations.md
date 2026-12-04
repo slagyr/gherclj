@@ -3,8 +3,11 @@
 title: Row tables and doc-string declarations
 status: draft
 type: feature
+priority: normal
 created_at: 2026-12-04T19:58:01Z
-updated_at: 2026-12-04T19:58:01Z
+updated_at: 2026-12-04T20:50:46Z
+blocked_by:
+    - gherclj-a680
 ---
 
 Second slice of gherclj-fjdh, part 1 of 3. Design: fjdh decisions 6 and 8 ("Vocabulary down the side", "The rules").
@@ -49,7 +52,7 @@ gherclj-fjdh's first slice lets a step declare `column`s, a header row then data
 
 ## Open design questions (settle before this leaves draft)
 
-1. **Frameworks without native map rendering.** The literal renderers for Clojure, Python, Ruby, JavaScript and TypeScript render maps. Go, Java, C#, Rust and Bash fall through to a string of the value, which suggests a table already reaches their helpers as a string today. Confirm that, then decide: give those five native map (and table) literals here, scope `row` tables to the five that render maps (and refuse the others at generation), or fix table rendering for all ten in a separate bean first.
+1. **Frameworks without native map rendering.** Confirmed 2026-12-04: Go, Java, C#, Rust and Bash render a table as an EDN string today, and C# and Rust do not compile. Fixed first in gherclj-a680, which this bean is blocked by; row maps use the string-map types chosen there.
 2. **Map key order.** Clojure array-maps keep order only up to eight entries. Is table order promised, or only "a map"?
 3. **Outlines.** A `row` table with `<placeholders>` in its values is checked after substitution, like a `column` table. Placeholders in the word column: allowed or refused?
 
