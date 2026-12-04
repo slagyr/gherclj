@@ -1,4 +1,3 @@
-@wip
 Feature: Table vocabulary
 
   A step can declare the words its table takes, one `column` per word,

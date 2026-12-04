@@ -5,6 +5,7 @@
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
+            [gherclj.columns :as columns]
             [gherclj.core :as core]
             [gherclj.pipeline :as pipeline]))
 
@@ -49,10 +50,16 @@
 (defn- style-doc [text color?]
   (if color? (ansi "3;33" text) text))
 
+(defn- render-columns [cols]
+  (when (seq cols)
+    (str "\n  columns"
+         (apply str (map #(str "\n    " %) (columns/column-lines cols))))))
+
 (defn- render-step [{:keys [doc] :as step} color?]
   (str (step-text step) "  " (style-location (str "(" (source-location step) ")") color?)
        (when doc
-         (str "\n  " (style-doc doc color?)))))
+         (str "\n  " (style-doc doc color?)))
+       (render-columns (:columns step))))
 
 (defn- type-filter [{:keys [given then] when-flag :when}]
   (let [selected (cond-> #{}
@@ -65,7 +72,8 @@
   (let [needle (str/lower-case keyword)
         haystacks [(some-> step step-text str/lower-case)
                    (some-> doc str/lower-case)]]
-    (some #(and % (str/includes? % needle)) haystacks)))
+    (or (some #(and % (str/includes? % needle)) haystacks)
+        (columns/mentions? (:columns step) keyword))))
 
 (defn filter-steps [steps {:keys [keyword types]}]
   (->> steps
@@ -88,7 +96,8 @@
    :file file
    :line line
    :doc doc
-   :bindings (mapv #(select-keys % [:name :type]) (or bindings []))})
+   :bindings (mapv #(select-keys % [:name :type]) (or bindings []))
+   :columns (columns/data (:columns step))})
 
 (defn build-data [steps {:keys [keyword] :as config}]
   {:gherclj-version version

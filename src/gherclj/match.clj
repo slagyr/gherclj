@@ -4,6 +4,7 @@
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
+            [gherclj.columns :as columns]
             [gherclj.core :as core]
             [gherclj.pipeline :as pipeline]))
 
@@ -31,7 +32,7 @@
 (defn- basename [path]
   (.getName (io/file path)))
 
-(defn- entry-with-values [{:keys [type helper-ref ns file line doc bindings args] :as step}]
+(defn- entry-with-values [{:keys [type helper-ref ns file line doc bindings args columns] :as step}]
   {:type type
    :phrase (step-phrase step)
    :regex (not (contains? step :template))
@@ -43,7 +44,8 @@
    :bindings (mapv (fn [{:keys [name type]} value]
                      {:name name :type type :value value})
                    (or bindings [])
-                   (or args []))})
+                   (or args []))
+   :columns (columns/data columns)})
 
 (defn analyze [steps phrase]
   (let [normalized (parse-phrase phrase)
@@ -103,7 +105,11 @@
                 "(" file ":" line ")"))
          matches)))
 
-(defn- render-single-match [{:keys [type phrase file line helper-ref doc bindings]}]
+(defn- render-columns [cols]
+  (when (seq cols)
+    (cons "Columns:" (map #(str "  " %) (columns/column-lines cols)))))
+
+(defn- render-single-match [{:keys [type phrase file line helper-ref doc bindings columns]}]
   (concat ["Matched step:"
            (str "Type:    " (type-label type))
            (str "Pattern: " phrase)
@@ -111,7 +117,8 @@
            (str "Helper:  " helper-ref)]
           (when doc
             [(str "Doc:     " doc)])
-          (render-bindings bindings)))
+          (render-bindings bindings)
+          (render-columns columns)))
 
 (defn render [{:keys [phrase match-status matches]}]
   (let [header (str "Phrase: " phrase)]

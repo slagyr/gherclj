@@ -67,6 +67,55 @@
         (should= ["a documented step"]
                  (mapv :template (catalog/filter-steps steps {:keyword "disk"})))))
 
+    (it "prints a table step's columns under its docstring"
+      (let [output (catalog/render [{:type :given
+                                     :template "the heroes:"
+                                     :doc "Who is in the party."
+                                     :columns [{:name "name" :description "who it is" :required true}
+                                               {:name "hp" :description "hit points" :required false :type :int}]
+                                     :file "/tmp/table_steps.clj"
+                                     :line 20}]
+                                   {:color? false})]
+        (should= (str "Given:\n"
+                      "the heroes:  (table_steps.clj:20)\n"
+                      "  Who is in the party.\n"
+                      "  columns\n"
+                      "    name *  who it is\n"
+                      "    hp      hit points  whole number")
+                 output)))
+
+    (it "prints no columns section for a step that declares none"
+      (let [output (catalog/render [{:type :given :template "the log:"
+                                     :file "/tmp/table_steps.clj" :line 30}]
+                                   {:color? false})]
+        (should-not (str/includes? output "columns"))))
+
+    (it "filters steps by keyword against declared columns"
+      (let [steps [{:type :given :template "the heroes:" :file "/tmp/t.clj" :line 4
+                    :columns [{:name "hp" :description "hit points" :required false}]}
+                   {:type :given :template "the log:" :file "/tmp/t.clj" :line 8}]]
+        (should= ["the heroes:"]
+                 (mapv :template (catalog/filter-steps steps {:keyword "hp"})))))
+
+    (it "carries each step's columns in the structured data"
+      (let [data (catalog/build-data [{:type :given :template "the heroes:" :helper-ref 'h/heroes
+                                       :ns 'h :file "h.clj" :line 4
+                                       :columns [{:name "hp" :description "hit points" :required false :type :int}]}
+                                      {:type :given :template "the log:" :helper-ref 'h/log
+                                       :ns 'h :file "h.clj" :line 8}]
+                                     {})]
+        (should= [[{:name "hp" :description "hit points" :required false :type :int :values nil}] []]
+                 (mapv :columns (:steps data)))))
+
+    (it "renders columns in json machine output"
+      (let [output (catalog/render-json {:command "steps"
+                                         :steps [{:type :given :phrase "the heroes:" :ns 'h
+                                                  :columns [{:name "hp" :description "hit points"
+                                                             :required false :type :int :values nil}]}]})
+            parsed (json/parse-string output keyword)]
+        (should= [{:name "hp" :description "hit points" :required false :type "int" :values nil}]
+                 (get-in parsed [:steps 0 :columns]))))
+
     (it "filters steps by selected types additively"
       (let [steps [{:type :given :template "a user {name:string}" :file "/tmp/app_steps.clj" :line 4}
                    {:type :when :template "the user logs in" :file "/tmp/app_steps.clj" :line 8}

@@ -141,6 +141,27 @@
     (doseq [step steps]
       (g/should= step-type (:type step)))))
 
+(defn- column-row [{:keys [name description required type values]}]
+  {"name" name
+   "description" description
+   "required" (str (boolean required))
+   "type" (if type (clojure.core/name type) "")
+   "values" (str/join ", " values)})
+
+(defn- step-columns-should-be [report phrase table]
+  (let [step (first (filter #(= phrase (:phrase %)) (:steps report)))
+        expected (mapv #(zipmap (:headers table) %) (:rows table))]
+    (g/should-not-be-nil step)
+    (g/should= expected (mapv column-row (:columns step)))))
+
+(defn edn-output-should-have-columns [phrase table]
+  (step-columns-should-be (or (g/get :cli-edn-output) (edn/read-string (g/get :cli-output "")))
+                          phrase table))
+
+(defn json-output-should-have-columns [phrase table]
+  (step-columns-should-be (or (g/get :cli-json-output) (json/parse-string (g/get :cli-output "") keyword))
+                          phrase table))
+
 (defn edn-report-should-include [table]
   (let [report (or (g/get :cli-edn-output) (edn/read-string (g/get :cli-output "")))]
     (doseq [[field value] (:rows table)]
@@ -209,6 +230,12 @@
 (defthen "the EDN output should include a step with:" cli/edn-output-should-include-step-with)
 
 (defthen "the JSON output should include a step with:" cli/json-output-should-include-step-with)
+
+(defthen "the EDN output for {phrase:string} should have columns:" cli/edn-output-should-have-columns
+  "Finds the step entry whose :phrase is phrase and compares its :columns, in order, with the table. Cells: required is true/false; an empty type or values cell means none; values are comma-separated.")
+
+(defthen "the JSON output for {phrase:string} should have columns:" cli/json-output-should-have-columns
+  "As the EDN variant, against the JSON output.")
 
 (defthen "every step entry in the JSON output has type {step-type:string}" cli/every-step-entry-in-json-output-has-type)
 

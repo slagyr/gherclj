@@ -22,6 +22,17 @@
     :file "src/gherclj/sample/app_steps.clj"
     :line 14
     :doc nil
+    :bindings []}
+   {:type :given
+    :template "the heroes:"
+    :regex #"^the heroes:$"
+    :helper-ref 'table-steps/heroes
+    :ns 'gherclj.sample.table-steps
+    :file "src/gherclj/sample/table_steps.clj"
+    :line 20
+    :doc "Who is in the party."
+    :columns [{:name "name" :description "who it is" :required true}
+              {:name "hp" :description "hit points" :required false :type :int}]
     :bindings []}])
 
 (describe "Match"
@@ -69,6 +80,26 @@
             report (match/analyze steps "the user logs in")]
         (should= :ambiguous (:match-status report))
         (should= 2 (count (:matches report))))))
+
+  (context "declared columns"
+
+    (it "carries the matched step's columns"
+      (let [report (match/analyze sample-steps "Given the heroes:")]
+        (should= ["name" "hp"] (mapv :name (get-in report [:matches 0 :columns])))))
+
+    (it "carries no columns for a step that declares none"
+      (let [report (match/analyze sample-steps "When the user logs in")]
+        (should= [] (get-in report [:matches 0 :columns]))))
+
+    (it "renders the matched step's columns"
+      (let [output (match/render (match/build-data (match/analyze sample-steps "Given the heroes:")))]
+        (should (str/includes? output (str "Columns:\n"
+                                           "  name *  who it is\n"
+                                           "  hp      hit points  whole number")))))
+
+    (it "renders no columns section for a step that declares none"
+      (let [output (match/render (match/build-data (match/analyze sample-steps "When the user logs in")))]
+        (should-not (str/includes? output "Columns:")))))
 
   (context "build-data"
 
