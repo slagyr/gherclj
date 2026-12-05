@@ -7,6 +7,13 @@
 
 (describe "pytest framework"
 
+  (context "render-step"
+
+    (it "escapes backslashes, single quotes and newlines in a string arg"
+      (should= "say('C:\\\\door', 'Finn\\'s', 'one\\ntwo')"
+               (fw/render-step {:framework :python/pytest}
+                               {:name "say" :args ["C:\\door" "Finn's" "one\ntwo"]}))))
+
   (context "render-step with a table"
 
     (it "passes the table as a headers-and-rows map, as before"
