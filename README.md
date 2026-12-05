@@ -461,6 +461,7 @@ test('Opening, then closing', async () => {
 When a step throws or its promise rejects, the scenario fails at that step and the remaining steps do not run. The report opens with the step and its feature line, and the original error (its message, stack and any assertion diff) follows as `[cause]`. That holds even for a promise rejected from a timer or a callback, which is where database drivers and HTTP clients create their errors: there, JavaScript's own stack no longer reaches the generated call.
 
 - **Timeouts.** node:test has no timeout by default, so a step that never settles hangs the run. Pass one through, for example `-- --test-timeout=5000` (see [Framework passthrough options](#framework-passthrough-options)). A timed-out scenario is reported by name as cancelled (`'test timed out after 5000ms'`). The report does not say which step was waiting. Node also does not stop timers or sockets the hung helper started, so they can keep the process alive after the timeout.
+- **Return the promise.** gherclj can only wait for a promise the helper returns. A promise the helper starts without returning or awaiting it is invisible to `ghercljStep`: if it rejects, the failure has no step or feature line, and it may land after the scenario ended.
 - **Types.** In TypeScript, a helper typed `void` and one typed `Promise<void>` both type-check under `await`. `ghercljStep` passes `cause` to `Error`, which TypeScript knows from `lib` `es2022` on (Node 16.9+ supports it). That matters only if you type-check the generated specs; tsx does not type-check.
 - **Lint.** Generated specs are not meant to be linted. A rule such as `@typescript-eslint/await-thenable` flags the `await` of a synchronous helper, so keep `target/gherclj/generated` out of your lint configuration.
 - **Setup lines are yours.** gherclj leaves `describe-setup!`, `file-setup!` and `scenario-setup!` strings as you wrote them. A JavaScript `scenario-setup!` line now sits inside an `async` test body, so it may use `await`.
@@ -523,6 +524,9 @@ Pass framework-specific options to the test runner via `--` on the CLI or `:fram
 # Pass options to speclj after --
 clj -M -m gherclj.main -- -f documentation -c -P
 
+# Under babashka, bb takes the first -- for itself: write it twice
+bb -m gherclj.main -- -- -f documentation -c -P
+
 # Or in gherclj.edn
 {:framework-opts ["-f" "documentation" "-c" "-P"]}
 ```
@@ -533,6 +537,9 @@ For `:javascript/node-test` and `:typescript/node-test` the options go to `node 
 
 ```bash
 clj -M -m gherclj.main -F javascript/node-test -- --test-timeout=5000
+
+# babashka takes the first -- for itself, so write it twice
+bb -m gherclj.main -F javascript/node-test -- -- --test-timeout=5000
 ```
 
 ### Useful speclj options
