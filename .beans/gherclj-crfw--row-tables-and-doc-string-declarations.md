@@ -1,11 +1,13 @@
 ---
 # gherclj-crfw
 title: Row tables and doc-string declarations
-status: todo
+status: completed
 type: feature
 priority: normal
+tags:
+    - unverified
 created_at: 2026-12-04T19:58:01Z
-updated_at: 2026-12-04T20:50:46Z
+updated_at: 2026-12-05T02:43:30Z
 blocked_by:
     - gherclj-a680
 ---
@@ -116,3 +118,26 @@ Also:
 
 - README and SKILL.md document `row` and `doc-string`, and README's "What a table helper receives" table gains the row-map types. CHANGES under Unreleased.
 - Existing column-table behaviour unchanged; `bb spec`, `bb features` and `bb test-all` green.
+
+## Summary of Changes
+
+Both features are out of `@wip` and pass (21 + 6 scenarios).
+
+- **Declaring.** `gherclj.columns` gains `row` (same options as `column`; errors name it a row) and `doc-string`, and `declarations`, which splits a step's items (groups included) into `{:columns :rows :doc-string}`. `gherclj.core` re-exports `row` and `doc-string`; `step-declaration` uses `declarations`. Registered steps carry `:rows` and `:declared-doc-string` only when declared. Declaring columns and rows, either with a doc-string, or two doc-strings throws `IllegalArgumentException` when the namespace loads.
+- **Checks.** `columns/check-step` is the single entry point: columns go through the unchanged `check-table`; rows through `check-rows` (unknown word with `Declared rows:`, word given twice with its first line, a line with N values, not one, missing required word at the table's first line, then the usual empty/one-of/int cell checks, worded `row`); a doc-string step given none (`Declared doc-string:`) or given a table; a table step given a doc-string (at the doc-string's line). `generator/table-problems` checks any step that declares any of the three. Outline locations add `(table at line N)` and `(doc-string at line N)`.
+- **Parser.** Records `:doc-string-line` (the opening quotes). When dropping comment columns or fitting rows to the header's width changes a table, the cells as written are kept under `:raw-cells`, substituted in outlines like the rest. Row checks and row rendering read those, so a ragged row table or a value starting with `#` is read as written. The generator strips `:raw-cells` before any helper sees a table, so column tables reach helpers unchanged.
+- **Rendering.** `classify-scenario` gives a row step `:row-table` ([word value] pairs, table order). `framework/table-arg` turns it into an array-map for Clojure, Python, Ruby, JS and TS (their existing map literals; no line keys). Go `map[string]string{…}`, Java `Map.ofEntries(Map.entry(…), …)`, C# `new Dictionary<string, string> { [k] = v, … }`, Rust `&HashMap::from([(k, v), …])`, Bash `$'word\x1fvalue\n…'` (refuses a word or value holding `\x1f`, with its line). `generate-spec` sets `:_row-tables?` when a feature uses a row table, and the Java, C# and Rust preambles then import `java.util.Map`, `System.Collections.Generic` and `std::collections::HashMap`.
+- **Catalog and match.** `steps` text shows `rows` (same layout as columns) and `doc-string  <description>`; `--edn`/`--json` give every step `:rows` (empty when none) and `:doc-string` (nil when none); the keyword filter also matches row words and the doc-string description. `match` shows `Rows:` and `Doc-string: …` and carries both in its data.
+- Fixtures: `gherclj.sample.row-steps`; `"the door:"` added to `gherclj.sample.table-render-steps`. Feature steps: EDN/JSON `should have rows:` and `should have doc-string {text}` in `cli.clj`. Unit specs in columns, core, parser, generator, catalog, match and every framework spec; compile checks (`:slow`) build a generated row step in Go, Java, C# and Rust. README, SKILL.md and CHANGES (Unreleased) updated.
+
+Counts: `bb spec` 538 examples / 992 assertions (was 462 / 888); `bb features` 297 / 736 (was 270 / 667); `bb spec-slow` 8 / 8 (was 4); `bb test-all` all passed (clj runs match the bb counts; features-ct prints no count on success).
+
+Design choices the bean left open:
+
+- A doc-string declared alongside columns or rows is refused at load, like columns with rows, since a Gherkin step takes one argument. Two doc-string declarations are refused too.
+- A row line with only a word is reported as `has 0 values, not one`.
+- A column step given a doc-string now reports `takes a table, not a doc-string` at the doc-string's line (before, `takes a table` at the step line), the same as a row step.
+- `:raw-cells` in the parser (see above), so the bean's "a line with more than one value fails" holds for every line, not only the first: the parser cuts every row to the header's width.
+- The `steps` keyword filter matches a declared doc-string's description.
+- Rendered maps keep table order (array-map, ordered literals), though no order is promised.
+- Also fixed (own commit): `python-string` escaped nothing, because its regex replacement strings were no-ops; backslashes, single quotes and newlines in any Python argument now escape. Needed for the row renderer's escaping spec.
