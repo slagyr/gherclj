@@ -3,8 +3,9 @@
 title: 'Measure and police table vocabulary: unused words, limits, require-declarations, steps --brief'
 status: draft
 type: feature
+priority: normal
 created_at: 2026-12-04T19:58:01Z
-updated_at: 2026-12-04T19:58:01Z
+updated_at: 2026-12-05T03:31:29Z
 ---
 
 Second slice of gherclj-fjdh, part 3 of 3. Design: fjdh decision 7 and "What gherclj does with it" items 2 and 3.
@@ -48,3 +49,7 @@ From a real suite that adopted table steps: 72 features, 700 scenarios, 2,953 ta
 - With `:require-declarations`, a table or doc-string given to an undeclared step fails generation; without it, nothing changes.
 - `gherclj steps --brief` prints one line per step with its words.
 - Dogfood scenarios under features/; unit specs. `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document the config keys and `--brief`.
+
+## From a real-suite trial of declared columns (2026-12-05)
+
+1 of 526 declared columns was unused. 96 of 355 `:one-of` values were unused per step, but 50 of those were values of a shared list that another step uses: measure a shared list's values per list, not per step.

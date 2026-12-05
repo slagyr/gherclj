@@ -3,8 +3,9 @@
 title: Columns that apply only on some rows (:when)
 status: draft
 type: feature
+priority: normal
 created_at: 2026-12-04T19:58:01Z
-updated_at: 2026-12-04T19:58:01Z
+updated_at: 2026-12-05T03:31:29Z
 ---
 
 Second slice of gherclj-fjdh, part 2 of 3. Design: fjdh decision 2.
@@ -48,3 +49,7 @@ One option on the dependent word, still one line per word:
 - A `:when` naming an undeclared column, or a value outside that column's `:one-of`, is refused when the namespace loads.
 - `gherclj steps`, `--edn`/`--json` and `gherclj match` show the condition.
 - Dogfood scenarios under features/; unit specs. `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document `:when`.
+
+## From a real-suite trial of declared columns (2026-12-05)
+
+Columns also depend on another cell's **presence**, not only its value: "a row with a `who` is about the hero, without one about the turn" (four steps). Consider `:when {"who" :present}` / `:absent` alongside value lists. Separately, which of several columns a verb takes (`to`/`with`/`words`/`roll` by `does`) is the value case this bean already covers.

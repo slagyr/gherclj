@@ -3,8 +3,9 @@
 title: 'Declare how a table''s cells are read: list separator, absent value, match and compare mode'
 status: draft
 type: feature
+priority: normal
 created_at: 2026-12-04T20:56:15Z
-updated_at: 2026-12-04T20:56:15Z
+updated_at: 2026-12-05T03:31:29Z
 ---
 
 Follow-up to gherclj-fjdh; reopens its decision 5 (Micah, 2026-12-04). Evidence: a real suite that adopted table steps (72 features, 700 scenarios, 2,953 tables, 48 table steps).
@@ -47,3 +48,7 @@ Two kinds of declaration:
 - `:match` and `:compare` appear in `gherclj steps`, `--edn`/`--json` and `match`, marked as not checked.
 - Helpers still receive cells as strings.
 - Dogfood scenarios under features/; unit specs. `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document the options.
+
+## From a real-suite trial of declared columns (2026-12-05)
+
+Cells that are a small language (dice `2 15`, `N Thing`, lists) carry their format in 300–500-character descriptions. Suggestions: `:list ","` with each item checked by the column's other options, and an `:example` that the catalog prints apart from the description.

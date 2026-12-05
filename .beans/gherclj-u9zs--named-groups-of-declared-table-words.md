@@ -3,8 +3,9 @@
 title: Named groups of declared table words
 status: draft
 type: feature
+priority: normal
 created_at: 2026-12-04T20:56:15Z
-updated_at: 2026-12-04T20:56:15Z
+updated_at: 2026-12-05T03:31:29Z
 ---
 
 Follow-up to gherclj-fjdh. Evidence: a real suite that adopted table steps (72 features, 700 scenarios, 2,953 tables, 48 table steps).
@@ -48,3 +49,7 @@ A named group of declared words:
 - `gherclj steps` prints groups as headings; `--edn`/`--json` carry the group.
 - A plain vector of columns still works.
 - Dogfood scenarios under features/; unit specs. `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document `group`.
+
+## From a real-suite trial of declared columns (2026-12-05)
+
+A 56-column step had six natural groups; headings among the columns would let `steps` show them. That supports this bean.
