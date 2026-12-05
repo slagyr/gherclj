@@ -4,10 +4,8 @@ title: A nested gherclj run switches the assertion framework for good; later sce
 status: completed
 type: bug
 priority: high
-tags:
-    - unverified
 created_at: 2026-12-04T23:13:11Z
-updated_at: 2026-12-05T02:14:40Z
+updated_at: 2026-12-05T02:18:05Z
 ---
 
 ## Problem
