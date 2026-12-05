@@ -1,22 +1,38 @@
 ---
 # gherclj-fbrn
-title: Full features run reports fewer assertions than its files do separately
-status: draft
+title: A nested gherclj run switches the assertion framework for good; later scenarios check nothing
+status: todo
 type: bug
+priority: high
 created_at: 2026-12-04T23:13:11Z
 updated_at: 2026-12-04T23:13:11Z
 ---
-
 ## Problem
 
-The assertion total from a full features run is lower than the sum of running each feature file on its own. Found while verifying gherclj-a680 (2026-12-04):
+Found as an assertion undercount while verifying gherclj-a680: `bb features` reported 269 examples and 469 assertions, while the per-file runs added up to 665. The cause is worse than a miscount: **in `bb features` and `clj -M:features`, every scenario after one particular scenario checks nothing.**
 
-- master at 7119c14: `bb features` reports 263 examples, 469 assertions; the per-file runs add up to 647 assertions.
-- After gherclj-a680: 269 examples (six new table_rendering scenarios, 18 assertions on their own), still 469 assertions; the per-file runs add up to 665.
+- `fw/run-specs` switches the assertion framework with `g/set-framework!` (`src/gherclj/frameworks/clojure/test.clj:83`, `src/gherclj/frameworks/clojure/speclj.clj:79`). Nothing binds `g/*framework*`, so `set-framework!` falls back to `alter-var-root` (`src/gherclj/core.clj:76-79`), which is permanent.
+- "Gherclj runs record all lifecycle events" (`features/lifecycle_hooks.feature:109`) runs gherclj in-process with `:clojure/test` (`run-through-gherclj!`, `spec/gherclj/features/steps/lifecycle_hooks.clj`). From then on, every `g/should…` in the outer speclj run dispatches to clojure.test, whose `do-report` outside a clojure.test run only prints "FAIL in ()" and throws nothing.
+- 91 scenarios after it (196 assertions) count 0 assertions, and their failures do not fail the run. Two deliberately broken expected values (in table_rendering and step_patterns) left `bb features` at 0 failures, exit 0; the same files run alone gave 2 failures. The 469 stayed constant because it is everything before the switch in run order.
+- With the fix applied temporarily: 269 examples, 0 failures, 666 assertions (665 plus the lifecycle scenario's own last step). Nothing is failing unseen today.
+- `bb features-ct` / `clj -M:features-ct` are not affected (everything is already `:clojure/test`; 659 passes both ways). `cli.clj:76-88` already saves and restores the framework around its nested run; `run-through-gherclj!` does not.
 
-Example counts and failures look right (breaking an expected value in table_rendering fails the right scenarios in the full run), so this appears to be counting, not missed checks. Not yet known: whether the counter is reset or overwritten between generated spec files, whether it's speclj's count or gherclj's, and whether `clj -M:features` behaves the same as bb.
+## Decisions (settled 2026-12-04, Micah)
 
-## Questions
+1. **A run binds the framework for its own length.** Both `run-specs` methods wrap their body in `(binding [g/*framework* X] …)` (or a small `g/with-framework` macro) instead of calling `g/set-framework!`. The caller's framework is whatever it was before, whether bound or a root value.
+2. **A clojure.test assertion made outside a clojure.test run throws** (when `clojure.test/*report-counters*` is nil), with the assertion's message, instead of only printing. A stray dispatch can no longer swallow a failure.
+3. **Priority high; lands before the next release.** CHANGES gets a Fixed entry.
 
-1. Where does the total come from, and which assertions go uncounted?
-2. Is any assertion actually skipped in the full run, or only uncounted? (Confirm before deciding severity.)
+## Acceptance
+
+The contract is the scenario at `features/lifecycle_hooks.feature:134` (tagged `@wip`): `bb gherclj features/lifecycle_hooks.feature:134`. Done means `@wip` is removed and it passes. Its new step, "the assertion framework should be the one in use before the run", compares against the framework recorded by the When step just before its nested run, so it holds under both `bb features` and `bb features-ct`.
+
+Unit specs:
+
+- With `g/*framework*` bound to `:clojure/speclj`, `fw/run-specs` with `:clojure/test` (on an empty output dir) leaves it `:clojure/speclj`; the mirror case for speclj inside clojure.test; and with the root value nil, a run leaves it nil.
+- A clojure.test `g/should=` that fails outside a clojure.test run throws with the message; one that passes does not.
+
+Also:
+
+- `bb features` and `clj -M:features` report at least 666 assertions (all of them, as the per-file runs do), and a deliberately broken expected value in a scenario that runs after the lifecycle scenario fails the full run (check by hand, then revert).
+- `bb spec`, `bb features` and `bb test-all` green.
