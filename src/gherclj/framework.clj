@@ -24,6 +24,15 @@
   "Execute generated spec files."
   (fn [config] (:framework config)))
 
+(defn table-arg
+  "What a helper receives for a classified step's table: the table itself, or,
+   for a step that declares rows, a map of word to value in table order. The
+   dynamic languages render it with their own map literal."
+  [{:keys [table row-table]}]
+  (if row-table
+    (apply array-map (mapcat identity row-table))
+    table))
+
 (defn run-process!
   "Run cmd (a seq of strings) with this process's stdin, stdout and stderr,
    wait for it, and return its exit code. Because the runner writes straight to

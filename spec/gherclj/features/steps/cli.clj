@@ -148,19 +148,40 @@
    "type" (if type (clojure.core/name type) "")
    "values" (str/join ", " values)})
 
-(defn- step-columns-should-be [report phrase table]
+(defn- step-declared-should-be [report phrase kind table]
   (let [step (first (filter #(= phrase (:phrase %)) (:steps report)))
         expected (mapv #(zipmap (:headers table) %) (:rows table))]
     (g/should-not-be-nil step)
-    (g/should= expected (mapv column-row (:columns step)))))
+    (g/should= expected (mapv column-row (get step kind)))))
+
+(defn- edn-report []
+  (or (g/get :cli-edn-output) (edn/read-string (g/get :cli-output ""))))
+
+(defn- json-report []
+  (or (g/get :cli-json-output) (json/parse-string (g/get :cli-output "") keyword)))
 
 (defn edn-output-should-have-columns [phrase table]
-  (step-columns-should-be (or (g/get :cli-edn-output) (edn/read-string (g/get :cli-output "")))
-                          phrase table))
+  (step-declared-should-be (edn-report) phrase :columns table))
 
 (defn json-output-should-have-columns [phrase table]
-  (step-columns-should-be (or (g/get :cli-json-output) (json/parse-string (g/get :cli-output "") keyword))
-                          phrase table))
+  (step-declared-should-be (json-report) phrase :columns table))
+
+(defn edn-output-should-have-rows [phrase table]
+  (step-declared-should-be (edn-report) phrase :rows table))
+
+(defn json-output-should-have-rows [phrase table]
+  (step-declared-should-be (json-report) phrase :rows table))
+
+(defn- step-doc-string-should-be [report phrase text]
+  (let [step (first (filter #(= phrase (:phrase %)) (:steps report)))]
+    (g/should-not-be-nil step)
+    (g/should= text (:doc-string step))))
+
+(defn edn-output-should-have-doc-string [phrase text]
+  (step-doc-string-should-be (edn-report) phrase text))
+
+(defn json-output-should-have-doc-string [phrase text]
+  (step-doc-string-should-be (json-report) phrase text))
 
 (defn edn-report-should-include [table]
   (let [report (or (g/get :cli-edn-output) (edn/read-string (g/get :cli-output "")))]
@@ -243,6 +264,18 @@
   "Finds the step entry whose :phrase is phrase and compares its :columns, in order, with the table. Cells: required is true/false; an empty type or values cell means none; values are comma-separated.")
 
 (defthen "the JSON output for {phrase:string} should have columns:" cli/json-output-should-have-columns
+  "As the EDN variant, against the JSON output.")
+
+(defthen "the EDN output for {phrase:string} should have rows:" cli/edn-output-should-have-rows
+  "Finds the step entry whose :phrase is phrase and compares its :rows, in order, with the table. Cells as for columns.")
+
+(defthen "the JSON output for {phrase:string} should have rows:" cli/json-output-should-have-rows
+  "As the EDN variant, against the JSON output.")
+
+(defthen "the EDN output for {phrase:string} should have doc-string {text:string}" cli/edn-output-should-have-doc-string
+  "Finds the step entry whose :phrase is phrase and compares its :doc-string description with text.")
+
+(defthen "the JSON output for {phrase:string} should have doc-string {text:string}" cli/json-output-should-have-doc-string
   "As the EDN variant, against the JSON output.")
 
 (defthen "every step entry in the JSON output has type {step-type:string}" cli/every-step-entry-in-json-output-has-type)

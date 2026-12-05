@@ -1,4 +1,3 @@
-@wip
 Feature: Row table rendering
 
   A step that declares rows hands its helper a map of word to value in

@@ -67,17 +67,22 @@
   "Attach parsed table data to an IR node, if table-lines are present.
    Table lines may be plain strings or {:text :line} maps. When lines are
    present, :header-line and :row-lines are recorded for failure provenance.
-   Comment columns (header starts with #) are dropped."
+   Comment columns (header starts with #) are dropped, and every row is cut
+   or padded to the header's width. When that changes any line, the cells as
+   written are kept under :raw-cells (header first): a row table, which has
+   no header, is read from them."
   [ir-node table-lines]
   (if (seq table-lines)
     (let [texts  (mapv entry-text table-lines)
           lines  (mapv entry-line table-lines)
-          parsed (drop-comment-columns (mapv parse-table-line texts))
+          raw    (mapv parse-table-line texts)
+          parsed (drop-comment-columns raw)
           table  (cond-> {:headers (first parsed)
                           :rows (vec (rest parsed))}
                    (first lines) (assoc :header-line (first lines))
                    (some identity (rest lines))
-                   (assoc :row-lines (vec (rest lines))))]
+                   (assoc :row-lines (vec (rest lines)))
+                   (not= raw parsed) (assoc :raw-cells raw))]
       (assoc ir-node :table table))
     ir-node))
 
@@ -92,11 +97,12 @@
           last-step (peek steps)
           doc-str (-> (str/join "\n" (:pending-doc-string state))
                       (str/replace "\\\"\\\"\\\"" "\"\"\""))
-          updated-step (assoc last-step :doc-string doc-str)
+          updated-step (cond-> (assoc last-step :doc-string doc-str)
+                         (:doc-string-line state) (assoc :doc-string-line (:doc-string-line state)))
           updated-steps (conj (pop steps) updated-step)]
       (-> state
           (assoc-in [:scenario :steps] updated-steps)
-          (dissoc :pending-doc-string :in-doc-string)))
+          (dissoc :pending-doc-string :in-doc-string :doc-string-line)))
     state))
 
 (defn- process-step-entry [state entry]
@@ -109,7 +115,8 @@
         (update state :pending-doc-string (fnil conj []) text))
 
       (doc-string-fence? text)
-      (assoc state :in-doc-string true :pending-doc-string [])
+      (cond-> (assoc state :in-doc-string true :pending-doc-string [])
+        line (assoc :doc-string-line line))
 
       (table-line? text)
       (update state :pending-table (fnil conj []) entry)
@@ -379,11 +386,14 @@
              text row-map))
 
 (defn- substitute-table
-  "Replace <placeholder> in a step table's headers and row cells."
+  "Replace <placeholder> in a step table's headers and row cells (and in
+   the cells as written, when the table keeps them)."
   [table row-map]
-  (-> table
-      (update :headers #(mapv (fn [cell] (substitute-placeholders cell row-map)) %))
-      (update :rows #(mapv (fn [row] (mapv (fn [cell] (substitute-placeholders cell row-map)) row)) %))))
+  (let [substitute-row (fn [row] (mapv (fn [cell] (substitute-placeholders cell row-map)) row))]
+    (cond-> (-> table
+                (update :headers substitute-row)
+                (update :rows #(mapv substitute-row %)))
+      (:raw-cells table) (update :raw-cells #(mapv substitute-row %)))))
 
 (defn- substitute-step
   "Replace <placeholder> everywhere a step carries example-varying text:

@@ -101,6 +101,25 @@
         (should (str/includes? result "CleanDb();"))
         (should (str/includes? result "LogIn();")))))
 
+  (context "render-step with a row table"
+
+    (it "passes the words and values as a Dictionary<string, string>, escaping quotes and backslashes"
+      (should= "Door(new Dictionary<string, string> { [\"heroes\"] = \"Finn, Sola\", [\"says\"] = \"say \\\"hi\\\" at C:\\\\door\" });"
+               (fw/render-step {:framework :csharp/xunit}
+                               {:name "door" :args []
+                  :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"]] :header-line 4 :row-lines [5]}
+                  :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"]]}))))
+
+  (context "generate-preamble for a row table"
+
+    (it "uses System.Collections.Generic when the feature hands a helper a row table"
+      (should (str/includes? (fw/generate-preamble {:framework :csharp/xunit :_row-tables? true} "door.feature" #{})
+                             "using System.Collections.Generic;")))
+
+    (it "leaves System.Collections.Generic out otherwise"
+      (should-not (str/includes? (fw/generate-preamble {:framework :csharp/xunit} "party.feature" #{})
+                                 "System.Collections.Generic"))))
+
   (context "compiling a generated table step"
     (tags :slow)
 
@@ -117,6 +136,24 @@
                         "TableHelpers.cs"
                         "namespace Generated\n{\n    public static class TableHelpers\n    {\n        public static void Party(string[][] table) {}\n    }\n}\n"
                         ;; A stand-in for xUnit's [Fact], so no package restore is needed.
+                        "Xunit.cs"
+                        "namespace Xunit\n{\n    public class FactAttribute : System.Attribute { public string Skip { get; set; } }\n}\n"}
+                       ["dotnet" "build" "--nologo"])))))
+
+    (it "builds a row table step with dotnet against a helper taking Dictionary<string, string> words"
+      (tc/when-toolchain "dotnet"
+        (let [sdk-major (first (str/split (str/trim (:out (clojure.java.shell/sh "dotnet" "--version"))) #"\."))]
+          (tc/should-succeed
+            (tc/run-in {"Door.csproj"
+                        (str "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
+                             "  <PropertyGroup><TargetFramework>net" sdk-major ".0</TargetFramework></PropertyGroup>\n"
+                             "</Project>\n")
+                        "door_test.cs"
+                        (tc/generate :csharp/xunit :ir tc/door-ir :imports ["static Generated.TableHelpers"])
+                        "TableHelpers.cs"
+                        (str "using System.Collections.Generic;\n\n"
+                             "namespace Generated\n{\n    public static class TableHelpers\n    {\n"
+                             "        public static void Door(Dictionary<string, string> words) {}\n    }\n}\n")
                         "Xunit.cs"
                         "namespace Xunit\n{\n    public class FactAttribute : System.Attribute { public string Skip { get; set; } }\n}\n"}
                        ["dotnet" "build" "--nologo"]))))))

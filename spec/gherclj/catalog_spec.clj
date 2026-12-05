@@ -116,6 +116,58 @@
         (should= [{:name "hp" :description "hit points" :required false :type "int" :values nil}]
                  (get-in parsed [:steps 0 :columns]))))
 
+    (it "prints a row step's words under its docstring"
+      (let [output (catalog/render [{:type :given
+                                     :template "a game at the door:"
+                                     :doc "The game the scenario plays."
+                                     :rows [{:name "heroes" :description "who is at the door" :required true}
+                                            {:name "scenes" :description "how long it runs" :required false :type :int}]
+                                     :file "/tmp/row_steps.clj"
+                                     :line 20}]
+                                   {:color? false})]
+        (should= (str "Given:\n"
+                      "a game at the door:  (row_steps.clj:20)\n"
+                      "  The game the scenario plays.\n"
+                      "  rows\n"
+                      "    heroes *  who is at the door\n"
+                      "    scenes    how long it runs    whole number")
+                 output)))
+
+    (it "prints a doc-string step's description under its docstring"
+      (let [output (catalog/render [{:type :when
+                                     :template "{who} says:"
+                                     :doc "A hero speaks."
+                                     :declared-doc-string "the hero's words"
+                                     :file "/tmp/row_steps.clj"
+                                     :line 26}]
+                                   {:color? false})]
+        (should= (str "When:\n"
+                      "{who} says:  (row_steps.clj:26)\n"
+                      "  A hero speaks.\n"
+                      "  doc-string  the hero's words")
+                 output)))
+
+    (it "filters steps by keyword against declared rows and doc-string descriptions"
+      (let [steps [{:type :given :template "a game at the door:" :file "/tmp/t.clj" :line 4
+                    :rows [{:name "scenes" :description "how long it runs" :required false}]}
+                   {:type :when :template "{who} says:" :file "/tmp/t.clj" :line 8
+                    :declared-doc-string "the hero's words"}]]
+        (should= ["a game at the door:"]
+                 (mapv :template (catalog/filter-steps steps {:keyword "scenes"})))
+        (should= ["{who} says:"]
+                 (mapv :template (catalog/filter-steps steps {:keyword "words"})))))
+
+    (it "carries each step's rows and doc-string in the structured data"
+      (let [data (catalog/build-data [{:type :given :template "a game at the door:" :helper-ref 'h/game
+                                       :ns 'h :file "h.clj" :line 4
+                                       :rows [{:name "scenes" :description "how long it runs" :required false :type :int}]}
+                                      {:type :when :template "{who} says:" :helper-ref 'h/says
+                                       :ns 'h :file "h.clj" :line 8 :declared-doc-string "the hero's words"}]
+                                     {})]
+        (should= [[{:name "scenes" :description "how long it runs" :required false :type :int :values nil}] []]
+                 (mapv :rows (:steps data)))
+        (should= [nil "the hero's words"] (mapv :doc-string (:steps data)))))
+
     (it "filters steps by selected types additively"
       (let [steps [{:type :given :template "a user {name:string}" :file "/tmp/app_steps.clj" :line 4}
                    {:type :when :template "the user logs in" :file "/tmp/app_steps.clj" :line 8}

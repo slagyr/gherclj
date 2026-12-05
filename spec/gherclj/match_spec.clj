@@ -33,7 +33,27 @@
     :doc "Who is in the party."
     :columns [{:name "name" :description "who it is" :required true}
               {:name "hp" :description "hit points" :required false :type :int}]
-    :bindings []}])
+    :bindings []}
+   {:type :given
+    :template "a game at the door:"
+    :regex #"^a game at the door:$"
+    :helper-ref 'row-steps/game
+    :ns 'gherclj.sample.row-steps
+    :file "src/gherclj/sample/row_steps.clj"
+    :line 19
+    :doc "The game the scenario plays."
+    :rows [{:name "heroes" :description "who is at the door" :required true}]
+    :bindings []}
+   {:type :when
+    :template "{who} says:"
+    :regex #"^(.+) says:$"
+    :helper-ref 'row-steps/says
+    :ns 'gherclj.sample.row-steps
+    :file "src/gherclj/sample/row_steps.clj"
+    :line 25
+    :doc "A hero speaks."
+    :declared-doc-string "the hero's words"
+    :bindings [{:name "who" :type "word" :coerce identity}]}])
 
 (describe "Match"
 
@@ -100,6 +120,29 @@
     (it "renders no columns section for a step that declares none"
       (let [output (match/render (match/build-data (match/analyze sample-steps "When the user logs in")))]
         (should-not (str/includes? output "Columns:")))))
+
+  (context "declared rows and doc-string"
+
+    (it "carries the matched step's rows"
+      (let [report (match/analyze sample-steps "Given a game at the door:")]
+        (should= [{:name "heroes" :description "who is at the door" :required true :type nil :values nil}]
+                 (get-in report [:matches 0 :rows]))
+        (should-be-nil (get-in report [:matches 0 :doc-string]))))
+
+    (it "carries the matched step's doc-string description"
+      (let [report (match/analyze sample-steps "When Finn says:")]
+        (should= "the hero's words" (get-in report [:matches 0 :doc-string]))
+        (should= [] (get-in report [:matches 0 :rows]))))
+
+    (it "renders the matched step's rows"
+      (let [output (match/render (match/build-data (match/analyze sample-steps "Given a game at the door:")))]
+        (should (str/includes? output "Rows:\n  heroes *  who is at the door"))
+        (should-not (str/includes? output "Doc-string:"))))
+
+    (it "renders the matched step's doc-string description"
+      (let [output (match/render (match/build-data (match/analyze sample-steps "When Finn says:")))]
+        (should (str/includes? output "Doc-string: the hero's words"))
+        (should-not (str/includes? output "Rows:")))))
 
   (context "build-data"
 

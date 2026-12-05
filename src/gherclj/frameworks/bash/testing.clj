@@ -51,6 +51,12 @@
   [{:keys [headers rows]}]
   (ansi-c-string (str/join "\n" (map #(str/join unit-separator %) (cons headers rows)))))
 
+(defn bash-row-table
+  "Render a row table as one $'...' argument: a line per word, the word and
+   its value separated by the unit separator (\\x1f)."
+  [row-table]
+  (ansi-c-string (str/join "\n" (map #(str/join unit-separator %) row-table))))
+
 (defn- snake-case [s]
   (-> s
       (str/replace #"\." "_")
@@ -60,10 +66,13 @@
   "Generate a Bash command line from a classified step. `source` names the
    feature file in the error for a table cell Bash cannot carry."
   ([step] (generate-step-call step "unknown"))
-  ([{:keys [name args table doc-string line]} source]
-   (when table (refuse-separators! source line table))
+  ([{:keys [name args table row-table doc-string line]} source]
+   (when table
+     (refuse-separators! source line (cond-> table
+                                       row-table (assoc :headers (first row-table)
+                                                        :rows (vec (rest row-table))))))
    (let [words (cond-> (mapv shell-literal args)
-                 table      (conj (bash-table table))
+                 table      (conj (if row-table (bash-row-table row-table) (bash-table table)))
                  doc-string (conj (shell-literal doc-string)))
          cmd (snake-case name)]
      (if (seq words)

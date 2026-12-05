@@ -97,6 +97,25 @@
         (should (str/includes? result "clean_db();"))
         (should (str/includes? result "log_in();")))))
 
+  (context "render-step with a row table"
+
+    (it "passes the words and values as a &HashMap, escaping quotes and backslashes"
+      (should= "door(&HashMap::from([(\"heroes\", \"Finn, Sola\"), (\"says\", \"say \\\"hi\\\" at C:\\\\door\")]));"
+               (fw/render-step {:framework :rust/rustc-test}
+                               {:name "door" :args []
+                  :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"]] :header-line 4 :row-lines [5]}
+                  :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"]]}))))
+
+  (context "generate-preamble for a row table"
+
+    (it "uses std::collections::HashMap when the feature hands a helper a row table"
+      (should (str/includes? (fw/generate-preamble {:framework :rust/rustc-test :_row-tables? true} "door.feature" #{})
+                             "use std::collections::HashMap;")))
+
+    (it "leaves HashMap out otherwise"
+      (should-not (str/includes? (fw/generate-preamble {:framework :rust/rustc-test} "party.feature" #{})
+                                 "HashMap"))))
+
   (context "compiling a generated table step"
     (tags :slow)
 
@@ -105,6 +124,14 @@
         (tc/should-succeed
           (tc/run-in {"party_test.rs" (tc/generate :rust/rustc-test)
                       "check.rs"      "fn party(_table: &[&[&str]]) {}\n\ninclude!(\"party_test.rs\");\n"}
+                     ["rustc" "--edition=2021" "--test" "check.rs" "-o" "check"]))))
+
+    (it "compiles a row table step with rustc --test against a helper taking words: &HashMap<&str, &str>"
+      (tc/when-toolchain "rustc"
+        (tc/should-succeed
+          (tc/run-in {"door_test.rs" (tc/generate :rust/rustc-test :ir tc/door-ir)
+                      ;; The generated file brings HashMap into scope for the helper too.
+                      "check.rs"     "include!(\"door_test.rs\");\n\nfn door(_words: &HashMap<&str, &str>) {}\n"}
                      ["rustc" "--edition=2021" "--test" "check.rs" "-o" "check"])))))
 
   (context "run-specs"

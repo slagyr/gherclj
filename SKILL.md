@@ -257,7 +257,7 @@ Skip docstrings on trivial matchers (`the exit code is N`) — the phrase is
 the contract. Docstrings surface in `gherclj steps` output, so they're the
 first thing the next agent reads.
 
-## Table Steps Declare Their Columns
+## Table Steps Declare Their Columns, Rows or Doc-string
 
 When a step takes a table, declare its words after the docstring, one
 `column` per word, instead of describing them in prose or validating
@@ -291,9 +291,40 @@ headers in the helper:
 - `gherclj steps`, `--edn`/`--json` and `gherclj match` show the
   declared columns; `gherclj steps <word>` finds steps by column name.
 
+A table whose words run down the side (a word and its value on each line,
+no header) declares one `row` per word instead, with the same options. The
+helper receives a map of word to value (Go `map[string]string`, Java
+`Map<String, String>`, C# `Dictionary<string, string>`, Rust
+`&HashMap<&str, &str>`, Bash `word\x1fvalue` lines, the dynamic
+languages' own map). Order is not promised; use columns when order matters.
+
+```clojure
+(defgiven "a game at the door:" door/game
+  "The game the scenario plays."
+  (row "heroes"  "who is at the door" :required)
+  (row "telling" "how it is told" :one-of ["full" "streamlined" "balanced"])
+  (row "scenes"  "how long it runs" :int))
+
+(defwhen "{who} says:" party/says
+  "A hero speaks."
+  (doc-string "the hero's words"))
+```
+
+- A step declares columns, rows or a doc-string, never two of them;
+  declaring both columns and rows throws when the namespace loads.
+- Row tables fail generation on an unknown word, a word given twice, a
+  line with more or fewer than one value, and the same `:required`,
+  `:int` and `:one-of` problems as columns.
+- `(doc-string "…")` says the step takes a doc-string and gives the
+  catalog its description. A declared step given the argument it does not
+  declare (a table instead of a doc-string, or none at all) fails
+  generation with the feature line. A step that declares nothing is not
+  checked.
+
 **Table or longer phrase?** A detail that modifies an action fits the
 phrase (`When Finn attacks Grik with a longsword`). A record with several
-fields, or a list of such records, fits a table with declared columns.
+fields, or a list of such records, fits a table with declared columns;
+one record of settings fits a table with declared rows.
 Before adding a new one-off sentence, check whether an existing table
 step already takes the words you need.
 

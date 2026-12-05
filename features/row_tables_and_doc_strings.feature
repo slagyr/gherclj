@@ -1,4 +1,3 @@
-@wip
 Feature: Row tables and doc-strings
 
   A step can declare the words of a table that runs down the side, one

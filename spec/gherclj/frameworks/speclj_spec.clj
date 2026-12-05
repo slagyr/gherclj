@@ -10,6 +10,17 @@
 
 (describe "Speclj framework"
 
+  (context "render-step with a row table"
+
+    (it "passes the words and values as a plain map, no line keys"
+      (let [step (second (g/steps-in-ns 'gherclj.sample.table-render-steps))]
+        (should= "(table-render-steps/door {\"heroes\" \"Finn, Sola\", \"says\" \"say \\\"hi\\\" at C:\\\\door\"})"
+                 (fw/render-step {:framework :clojure/speclj}
+                                 (assoc step :args []
+                                        :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"]]
+                                                :header-line 4 :row-lines [5]}
+                                        :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"]]))))))
+
   (context "render-step with a table"
 
     (it "passes the table as a headers-and-rows map, as before"

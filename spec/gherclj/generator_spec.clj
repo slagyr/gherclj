@@ -2,7 +2,7 @@
   (:require [speclj.core :refer :all]
    [gherclj.generator :as gen]
    [gherclj.core :as core]
-   [gherclj.core :refer [defgiven defwhen defthen helper! column]]
+   [gherclj.core :refer [defgiven defwhen defthen helper! column row doc-string]]
    [clojure.string :as str]
    [gherclj.frameworks.clojure.speclj]
    [gherclj.sample.app-steps]))
@@ -24,6 +24,21 @@
   "Who is aboard."
   (column "name" "who it is" :required)
   (column "age" "years aboard" :int))
+
+(defgiven "the ship:"                                          generator-spec/setup-table
+  "What the ship carries."
+  (row "name" "what she is called" :required)
+  (row "decks" "how many decks" :int))
+(defwhen  "the captain logs:"                                  generator-spec/run-action
+  "An entry in the log."
+  (doc-string "the entry"))
+
+(defn- ship-step
+  "A \"the ship:\" step at line, its row table starting on the next line."
+  [line & lines]
+  {:type :given :text "the ship:" :line line
+   :table {:headers (first lines) :rows (vec (rest lines)) :header-line (inc line)
+           :row-lines (vec (range (+ 2 line) (+ 1 line (count lines))))}})
 
 (defn- crew-step [line headers & rows]
   {:type :given :text "the crew:" :line line
@@ -49,7 +64,25 @@
         (should (every? :classified? (:steps result)))
          (should= ["alpha" 300] (:args (first (:steps result))))
          (should= [] (:args (second (:steps result))))
-         (should= ["ok"] (:args (nth (:steps result) 2))))))
+         (should= ["ok"] (:args (nth (:steps result) 2)))))
+
+    (it "reads a row step's table as [word value] pairs"
+      (let [steps (core/collect-steps ['gherclj.generator-spec])
+            result (gen/classify-scenario steps {:scenario "rows"
+                                                 :steps [(ship-step 3 ["name" "Finn's Folly"] ["decks" "3"])]})]
+        (should= [["name" "Finn's Folly"] ["decks" "3"]] (:row-table (first (:steps result))))))
+
+    (it "reads a row step's table from the cells as written, and keeps them from the helper"
+      (let [steps (core/collect-steps ['gherclj.generator-spec])
+            step (assoc-in (ship-step 3 ["name"] ["decks"]) [:table :raw-cells] [["name" "#9"] ["decks" "3"]])
+            result (first (:steps (gen/classify-scenario steps {:scenario "rows" :steps [step]})))]
+        (should= [["name" "#9"] ["decks" "3"]] (:row-table result))
+        (should-not (contains? (:table result) :raw-cells))))
+
+    (it "gives a column step no row table"
+      (let [steps (core/collect-steps ['gherclj.generator-spec])
+            result (gen/classify-scenario steps {:scenario "cols" :steps [(crew-step 3 ["name"] ["Ann"])]})]
+        (should-not (contains? (first (:steps result)) :row-table)))))
 
     )
 
@@ -93,6 +126,31 @@
                                                    :table {:headers ["anything"] :rows [] :header-line 4}}
                                                   {:type :given :text "an undefined step" :line 5}]}]})))
 
+    (it "checks a row table, naming each problem's line"
+      (should= ["crew.feature:5: unknown row \"masts\" for \"the ship:\"\n  Declared rows: name, decks"
+                "crew.feature:4: missing required row \"name\" for \"the ship:\""]
+               (problems {:scenarios [{:scenario "rows"
+                                       :steps [(ship-step 3 ["decks" "3"] ["masts" "2"])]}]})))
+
+    (it "names the Examples row and the table line for an outline row problem"
+      (should= ["crew.feature:12: \"x\" in row \"decks\" is not a whole number for \"the ship:\" (table row at line 5)"]
+               (problems {:scenarios [{:scenario "outline — x" :example-line 12
+                                       :steps [(ship-step 3 ["name" "Folly"] ["decks" "x"])]}]})))
+
+    (it "checks a doc-string step given none, or given a table"
+      (should= ["crew.feature:3: \"the captain logs:\" takes a doc-string\n  Declared doc-string: the entry"
+                "crew.feature:6: \"the captain logs:\" takes a doc-string, not a table"]
+               (problems {:scenarios [{:scenario "docs"
+                                       :steps [{:type :when :text "the captain logs:" :line 3}
+                                               {:type :when :text "the captain logs:" :line 5
+                                                :table {:headers ["entry"] :rows [] :header-line 6}}]}]})))
+
+    (it "names the doc-string's line for an outline doc-string problem"
+      (should= ["crew.feature:12: \"the ship:\" takes a table, not a doc-string (doc-string at line 4)"]
+               (problems {:scenarios [{:scenario "outline — 1" :example-line 12
+                                       :steps [{:type :given :text "the ship:" :line 3
+                                                :doc-string "name: Folly" :doc-string-line 4}]}]})))
+
     (it "skips scenarios that the tags leave out"
       (should= [] (problems {:scenarios [{:scenario "wip" :tags ["wip"]
                                           :steps [(crew-step 3 ["age"] ["1"])]}]}
@@ -112,6 +170,15 @@
                               :table {:headers ["name"] :rows [["alpha"]]})]
         (should= '(generator-spec/setup-table {:headers ["name"] :rows [["alpha"]]})
                  (gen/call-step-renderer classified))))
+
+    (it "appends a row step's table as a map of word to value, in table order"
+      (let [steps (core/collect-steps ['gherclj.generator-spec])
+            classified (assoc (core/classify-step steps "the ship:")
+                              :table {:headers ["name" "Folly"] :rows [["decks" "3"]]}
+                              :row-table [["name" "Folly"] ["decks" "3"]])
+            form (gen/call-step-renderer classified)]
+        (should= '(generator-spec/setup-table {"name" "Folly" "decks" "3"}) form)
+        (should= ["name" "decks"] (keys (second form)))))
 
     (it "appends doc-string when present"
       (let [steps (core/collect-steps ['gherclj.generator-spec])
@@ -248,6 +315,16 @@
                 :scenarios [{:scenario "ages" :steps [(crew-step 3 ["name" "age"] ["Ann" "4"])]}]}
             result (gen/generate-spec config ir)]
         (should (str/includes? result ":rows [[\"Ann\" \"4\"]]"))))
+
+    (it "hands a row step's helper a plain map, no line keys"
+      (let [config {:step-namespaces ['gherclj.generator-spec]
+                    :framework :clojure/speclj}
+            ir {:feature "Ship" :source "ship.feature"
+                :scenarios [{:scenario "aboard" :steps [(ship-step 3 ["name" "Folly"] ["decks" "3"])]}]}
+            result (gen/generate-spec config ir)]
+        (should (str/includes? result "(generator-spec/setup-table {\"name\" \"Folly\", \"decks\" \"3\"})"))
+        (should (str/includes? result ";;   | name | Folly |  (ship.feature:4)"))
+        (should-not (str/includes? result ":header-line"))))
 
     (it "generates spec with doc-string step"
       (let [config {:step-namespaces ['gherclj.generator-spec]

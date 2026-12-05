@@ -8,6 +8,12 @@
 
 (def party-table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]})
 
+(def door-step
+  "A row table step whose value holds quotes and a backslash."
+  {:name "door" :args []
+   :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"]] :header-line 4 :row-lines [5]}
+   :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"]]})
+
 (describe "Go testing framework"
 
   (context "render-step with a table"
@@ -24,6 +30,12 @@
       (should= "Party([][]string{{\"path\"}, {\"C:\\\\dungeon\"}})"
                (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
 
+  (context "render-step with a row table"
+
+    (it "passes the words and values as a map[string]string, escaping quotes and backslashes"
+      (should= "Door(map[string]string{\"heroes\": \"Finn, Sola\", \"says\": \"say \\\"hi\\\" at C:\\\\door\"})"
+               (fw/render-step config door-step))))
+
   (context "compiling a generated table step"
     (tags :slow)
 
@@ -33,6 +45,14 @@
           (tc/run-in {"go.mod"        "module party\n\ngo 1.18\n"
                       "party.go"      "package party\n\nfunc Party(table [][]string) {}\n"
                       "party_test.go" (tc/generate :go/testing :config {:go-package "party"})}
+                     ["go" "vet" "./..."]))))
+
+    (it "type-checks a row table step with go vet against a helper taking words map[string]string"
+      (tc/when-toolchain "go"
+        (tc/should-succeed
+          (tc/run-in {"go.mod"       "module door\n\ngo 1.18\n"
+                      "door.go"      "package door\n\nfunc Door(words map[string]string) {}\n"
+                      "door_test.go" (tc/generate :go/testing :ir tc/door-ir :config {:go-package "door"})}
                      ["go" "vet" "./..."])))))
 
   (context "run-specs"

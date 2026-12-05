@@ -18,6 +18,14 @@
   (let [row (fn [cells] (str "&[" (str/join ", " (map rust-string cells)) "]"))]
     (str "&[" (str/join ", " (map row (cons headers rows))) "]")))
 
+(defn rust-row-table
+  "Render a row table's [word value] pairs as a Rust &HashMap<&str, &str>."
+  [row-table]
+  (str "&HashMap::from(["
+       (str/join ", " (map (fn [[word value]] (str "(" (rust-string word) ", " (rust-string value) ")"))
+                           row-table))
+       "])"))
+
 (defn rust-literal
   "Coerce a Clojure value into a Rust literal. A map is a step table."
   [value]
@@ -38,12 +46,11 @@
   (-> name
       (str/replace #"-" "_")))
 
-(defn generate-step-call [{:keys [name args table doc-string]}]
-  (let [all-args (cond-> (vec args)
-                   table (conj table)
-                   doc-string (conj doc-string))
-        args-str (str/join ", " (map rust-literal all-args))]
-    (str (rust-method name) "(" args-str ");")))
+(defn generate-step-call [{:keys [name args table row-table doc-string]}]
+  (let [all-args (cond-> (mapv rust-literal args)
+                   table (conj (if row-table (rust-row-table row-table) (rust-table table)))
+                   doc-string (conj (rust-literal doc-string)))]
+    (str (rust-method name) "(" (str/join ", " all-args) ");")))
 
 (defmethod fw/render-step :rust/rustc-test [_config step]
   (generate-step-call step))
@@ -87,6 +94,7 @@
                             distinct
                             (mapcat #(import-lines config source %)))]
     (str/join "\n" (concat [(str "// generated from " source)]
+                              (when (:_row-tables? config) ["use std::collections::HashMap;"])
                               helper-imports))))
 
 (defmethod fw/wrap-feature :rust/rustc-test

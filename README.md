@@ -76,9 +76,9 @@ The `features/` directory is the default; configure a different location with `:
 A step definition is a **single-line routing entry** that maps a Gherkin phrase to a helper function. The macro signature is intentionally constrained:
 
 ```clojure
-(defgiven phrase helper-ref [docstring] [column...])
-(defwhen  phrase helper-ref [docstring] [column...])
-(defthen  phrase helper-ref [docstring] [column...])
+(defgiven phrase helper-ref [docstring] [column... | row... | doc-string])
+(defwhen  phrase helper-ref [docstring] [column... | row... | doc-string])
+(defthen  phrase helper-ref [docstring] [column... | row... | doc-string])
 ```
 
 There is no body and no arg vector. Helpers are plain Clojure functions; the macro builds the call mechanically from the matched template args.
@@ -207,9 +207,56 @@ battle.feature:8: unknown column "rolls" for "{who} acts:"
 
 The checks: a column the step does not declare, a missing `:required` column or an empty cell in one, a cell outside `:one-of` or not a whole number where `:int`, a table with a header and no rows, and a declared step given no table at all. A Scenario Outline is checked after its placeholders are filled in, and the message names the Examples row and the table row. A step that declares no columns is not checked and behaves exactly as before, so adoption is step by step.
 
+#### Declaring a table's rows
+
+Some tables run down the side: each line is a word and its value, with no header. Such a step declares one `row` per word, with the same options as `column`:
+
+```clojure
+(defgiven "a game at the door:" door/game
+  "The game the scenario plays."
+  (row "heroes"  "who is at the door" :required)
+  (row "telling" "how it is told" :one-of ["full" "streamlined" "balanced"])
+  (row "scenes"  "how long it runs" :int))
+```
+
+```gherkin
+Given a game at the door:
+  | heroes  | Finn, Sola  |
+  | telling | streamlined |
+  | scenes  | 3           |
+```
+
+The helper receives a map of word to value (see [What a table helper receives](#what-a-table-helper-receives)), values as strings. Order is not promised: a step that cares about order uses columns. Each line must be one declared word and exactly one value, and a word may appear only once; `:required`, `:int` and `:one-of` are checked as for columns. A step declares columns or rows, never both: declaring both throws when the namespace loads.
+
+```
+door.feature:5: unknown row "turns" for "a game at the door:"
+  Declared rows: heroes, telling, scenes
+door.feature:6: row "heroes" is given twice for "a game at the door:" (first at line 4)
+```
+
+A Scenario Outline's row table is checked after substitution, words included, so `| <setting> | 3 |` passes or fails per Examples row.
+
+#### Declaring a doc-string
+
+A step that takes a doc-string says so, with a description for the catalog:
+
+```clojure
+(defwhen "{who} says:" party/says
+  "A hero speaks."
+  (doc-string "the hero's words"))
+```
+
+The helper receives the doc-string as text, after the step's other args. A step that declares columns, rows or a doc-string is checked for the argument it declares: given none, or given a table where it takes a doc-string (or the reverse), generation fails with the feature line. A step that declares nothing takes a table or doc-string unchecked.
+
+```
+door.feature:3: "{who} says:" takes a doc-string
+  Declared doc-string: the hero's words
+door.feature:4: "a game at the door:" takes a table, not a doc-string
+```
+
 **Comment columns.** A column whose header starts with `#` (`#why`, `#note`) is for the reader. gherclj drops it before any helper sees the table, for every step, declared or not.
 
-**Table or longer phrase?** A detail that modifies an action fits the phrase (`When Finn attacks Grik with a longsword`). A record with several fields, or a list of such records, fits a table with declared columns.
+**Table or longer phrase?** A detail that modifies an action fits the phrase (`When Finn attacks Grik with a longsword`). A record with several fields, or a list of such records, fits a table with declared columns. One record of settings fits a table with declared rows.
 
 ### 4. Configure and run
 
@@ -365,6 +412,28 @@ party() {
 
 A cell cannot hold `\x1f` itself; gherclj refuses to generate a Bash spec for one and names its feature line.
 
+A step that declares rows gets a map of word to value instead, in the language's standard string map. For this step, routed to `door`:
+
+```gherkin
+Given the door:
+  | heroes | Finn, Sola |
+  | says   | say "hi"   |
+```
+
+| Framework               | Generated call                                                      | Helper takes                       |
+|-------------------------|---------------------------------------------------------------------|------------------------------------|
+| `:clojure/speclj`, `:clojure/test` | `(door {"heroes" "Finn, Sola", "says" "say \"hi\""})`   | a map of string to string          |
+| `:python/pytest`        | `door({'heroes': 'Finn, Sola', 'says': 'say "hi"'})`                | a dict                             |
+| `:ruby/rspec`           | `door({'heroes' => 'Finn, Sola', 'says' => 'say "hi"'})`            | a hash                             |
+| `:javascript/node-test`, `:typescript/node-test` | `door({"heroes": 'Finn, Sola', "says": 'say "hi"'})` | an object               |
+| `:go/testing`           | `Door(map[string]string{"heroes": "Finn, Sola", "says": "say \"hi\""})` | `words map[string]string`    |
+| `:java/junit5`          | `door(Map.ofEntries(Map.entry("heroes", "Finn, Sola"), Map.entry("says", "say \"hi\"")));` | `Map<String, String> words` |
+| `:csharp/xunit`         | `Door(new Dictionary<string, string> { ["heroes"] = "Finn, Sola", ["says"] = "say \"hi\"" });` | `Dictionary<string, string> words` |
+| `:rust/rustc-test`      | `door(&HashMap::from([("heroes", "Finn, Sola"), ("says", "say \"hi\"")]));` | `words: &HashMap<&str, &str>` |
+| `:bash/testing`         | `door $'heroes\x1fFinn, Sola\nsays\x1fsay "hi"'`                    | one argument: a line per word, the value after `\x1f` |
+
+The generated Java, C# and Rust specs import `java.util.Map`, `System.Collections.Generic` and `std::collections::HashMap` when a feature uses a row table. The maps carry no feature lines, since a line key could collide with a word. A Bash helper reads each line as for a column table: `IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'` gives the word in `cells[0]` and the value in `cells[1]`, so a value may hold `=`.
+
 ## Configuration
 
 gherclj reads configuration from `gherclj.edn` (project root or classpath), with CLI flags as overrides.
@@ -480,7 +549,7 @@ Then:
   the response status should be {status:int}  (auth_steps.clj:20)
 ```
 
-A step that declares its table's columns lists them under its docstring, `*` marking a required word:
+A step that declares its table's columns (or rows) lists them under its docstring, `*` marking a required word:
 
 ```
 When:
@@ -492,13 +561,30 @@ When:
       roll    the die to load       whole number
 ```
 
+A step that declares rows lists them under `rows`, and a step that declares a doc-string shows its description:
+
+```
+Given:
+  a game at the door:  (door_steps.clj:8)
+    The game the scenario plays.
+    rows
+      heroes *  who is at the door
+      telling   how it is told      full | streamlined | balanced
+      scenes    how long it runs    whole number
+
+When:
+  {who} says:  (door_steps.clj:14)
+    A hero speaks.
+    doc-string  the hero's words
+```
+
 **Type filters** (`--given`, `--when`, `--then`) are additive — each flag includes that type; no flags means all types:
 
 ```bash
 gherclj -s myapp.features.steps.* steps --given --when   # Given + When only
 ```
 
-**Keyword filter** — pass a word as a positional argument to narrow results by phrase, docstring or declared column (name, description or allowed value):
+**Keyword filter** — pass a word as a positional argument to narrow results by phrase, docstring, declared column or row (name, description or allowed value) or doc-string description:
 
 ```bash
 gherclj -s myapp.features.steps.* steps crew   # only steps mentioning "crew"
@@ -510,7 +596,7 @@ gherclj -s myapp.features.steps.* steps crew   # only steps mentioning "crew"
 gherclj -s myapp.features.steps.* steps --no-color
 ```
 
-**Machine-readable output** — `--json` and `--edn` emit the catalog in pretty-printed structured form (kebab-case in both, mutually exclusive). Each step carries its `columns` (name, description, required, type, values; empty when none are declared). Existing filters compose:
+**Machine-readable output** — `--json` and `--edn` emit the catalog in pretty-printed structured form (kebab-case in both, mutually exclusive). Each step carries its `columns` and `rows` (name, description, required, type, values; empty when none are declared) and its `doc-string` description (nil when none is declared). Existing filters compose:
 
 ```bash
 gherclj -s myapp.features.steps.* steps --json --given
@@ -543,7 +629,7 @@ Args:
   name (string) = "alice"
 ```
 
-When the matched step declares columns, `match` lists them under `Columns:` in the same layout as `gherclj steps`.
+When the matched step declares columns or rows, `match` lists them under `Columns:` or `Rows:` in the same layout as `gherclj steps`; a declared doc-string shows as `Doc-string: <description>`.
 
 Matching is type-blind, in line with Cucumber semantics. A leading Gherkin keyword (`Given`/`When`/`Then`/`And`/`But`) is stripped from the input but does not constrain the search — a stepdef registered as `defwhen` will match a phrase pasted with a leading `Given`. The keyword is narrative; the regex/template is identity.
 

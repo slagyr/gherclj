@@ -2,11 +2,18 @@
   (:require [gherclj.framework :as fw]
             [gherclj.frameworks.java.junit5]
             [gherclj.frameworks.table-compile :as tc]
+            [clojure.string :as str]
             [speclj.core :refer :all]))
 
 (def config {:framework :java/junit5})
 
 (def party-table {:headers ["name" "says"] :rows [["Finn" "say \"hi\""]] :header-line 4 :row-lines [5]})
+
+(def door-step
+  "A row table step whose value holds quotes and a backslash."
+  {:name "door" :args []
+   :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"]] :header-line 4 :row-lines [5]}
+   :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"]]})
 
 (describe "JUnit 5 framework"
 
@@ -23,6 +30,21 @@
     (it "escapes backslashes in cells"
       (should= "party(new String[][] {{\"path\"}, {\"C:\\\\dungeon\"}});"
                (fw/render-step config {:name "party" :args [] :table {:headers ["path"] :rows [["C:\\dungeon"]]}}))))
+
+  (context "render-step with a row table"
+
+    (it "passes the words and values as Map.ofEntries, escaping quotes and backslashes"
+      (should= "door(Map.ofEntries(Map.entry(\"heroes\", \"Finn, Sola\"), Map.entry(\"says\", \"say \\\"hi\\\" at C:\\\\door\")));"
+               (fw/render-step config door-step))))
+
+  (context "generate-preamble"
+
+    (it "imports java.util.Map when the feature hands a helper a row table"
+      (should (str/includes? (fw/generate-preamble (assoc config :_row-tables? true) "door.feature" #{})
+                             "import java.util.Map;\n")))
+
+    (it "leaves java.util.Map out otherwise"
+      (should-not (str/includes? (fw/generate-preamble config "party.feature" #{}) "java.util.Map"))))
 
   (context "compiling a generated table step"
     (tags :slow)
@@ -41,6 +63,22 @@
                       "package org.junit.jupiter.api;\n\npublic @interface DisplayName { String value(); }\n"}
                      ["javac" "-d" "classes"
                       "airlock/PartyTest.java" "airlock/TableHelpers.java"
+                      "org/junit/jupiter/api/Test.java" "org/junit/jupiter/api/DisplayName.java"]))))
+
+    (it "compiles a row table step with javac against a helper taking Map<String, String> words"
+      (tc/when-toolchain "javac"
+        (tc/should-succeed
+          (tc/run-in {"airlock/DoorTest.java"
+                      (tc/generate :java/junit5 :ir tc/door-ir :imports ["static airlock.TableHelpers.door"])
+                      "airlock/TableHelpers.java"
+                      (str "package airlock;\n\nimport java.util.Map;\n\n"
+                           "public class TableHelpers {\n    public static void door(Map<String, String> words) {}\n}\n")
+                      "org/junit/jupiter/api/Test.java"
+                      "package org.junit.jupiter.api;\n\npublic @interface Test {}\n"
+                      "org/junit/jupiter/api/DisplayName.java"
+                      "package org.junit.jupiter.api;\n\npublic @interface DisplayName { String value(); }\n"}
+                     ["javac" "-d" "classes"
+                      "airlock/DoorTest.java" "airlock/TableHelpers.java"
                       "org/junit/jupiter/api/Test.java" "org/junit/jupiter/api/DisplayName.java"])))))
 
   (context "run-specs"

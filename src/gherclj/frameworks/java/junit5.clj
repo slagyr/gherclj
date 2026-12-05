@@ -30,6 +30,16 @@
   (let [row (fn [cells] (str "{" (str/join ", " (map java-string cells)) "}"))]
     (str "new String[][] {" (str/join ", " (map row (cons headers rows))) "}")))
 
+(defn java-row-table
+  "Render a row table's [word value] pairs as a Java Map<String, String>.
+   Map.ofEntries, since Map.of stops at ten pairs."
+  [row-table]
+  (str "Map.ofEntries("
+       (str/join ", " (map (fn [[word value]]
+                             (str "Map.entry(" (java-string word) ", " (java-string value) ")"))
+                           row-table))
+       ")"))
+
 (defn java-literal
   "Coerce a Clojure value into a Java literal expression. A map is a step table."
   [value]
@@ -86,12 +96,11 @@
 (defn generate-step-call
   "Generate a Java method/function call from a classified step. Java requires
    parentheses on every call, including no-arg ones."
-  [{:keys [name args table doc-string]}]
-  (let [all-args (cond-> (vec args)
-                   table      (conj table)
-                   doc-string (conj doc-string))
-        args-str (str/join ", " (map java-literal all-args))]
-    (str (java-method name) "(" args-str ");")))
+  [{:keys [name args table row-table doc-string]}]
+  (let [all-args (cond-> (mapv java-literal args)
+                   table      (conj (if row-table (java-row-table row-table) (java-table table)))
+                   doc-string (conj (java-literal doc-string)))]
+    (str (java-method name) "(" (str/join ", " all-args) ");")))
 
 (defn- source->class-name
   "Convert a source path to a JUnit class name.
@@ -131,7 +140,7 @@
   (generate-step-call step))
 
 (defmethod fw/generate-preamble :java/junit5
-  [_config source used-nses]
+  [config source used-nses]
   (let [pkg     "airlock"
         imports (->> used-nses
                      (mapcat core/helper-imports-in-ns)
@@ -143,6 +152,7 @@
          "package " pkg ";\n\n"
          "import org.junit.jupiter.api.DisplayName;\n"
          "import org.junit.jupiter.api.Test;\n"
+         (when (:_row-tables? config) "import java.util.Map;\n")
          (when (seq imports)
            (str (str/join "\n" imports) "\n"))
          "\n"
