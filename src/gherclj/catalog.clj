@@ -67,10 +67,18 @@
       (str "\n" doc-string-label first-line
            (apply str (map #(str "\n" indent %) more))))))
 
+(def ^:private doc-indent "  ")
+
+(defn- render-doc
+  "A step's docstring under its phrase, wrapped at 80 counting its indent."
+  [doc color?]
+  (when doc
+    (apply str (map #(str "\n" doc-indent (style-doc % color?))
+                    (columns/wrap-text doc (- columns/line-width (count doc-indent)))))))
+
 (defn- render-step [{:keys [doc] :as step} color?]
   (str (step-text step) "  " (style-location (str "(" (source-location step) ")") color?)
-       (when doc
-         (str "\n  " (style-doc doc color?)))
+       (render-doc doc color?)
        (render-declared "columns" (:columns step))
        (render-declared "rows" (:rows step))
        (render-doc-string (:declared-doc-string step))))

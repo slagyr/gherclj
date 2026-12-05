@@ -127,8 +127,8 @@
                                         "fog" "mist" "snow" "sleet" "hail" "wind"]}]}]
             lines (str/split-lines (match/render (match/build-data (match/analyze steps "the weather:"))))]
         (should (some #{"  sky  what the sky looks like from the door, which the narrator sees"} lines))
-        (should (some #{"       clear | cloudy | overcast | drizzle | rain | downpour | storm | fog |"} lines))
-        (should (some #{"       mist | snow | sleet | hail | wind"} lines))
+        (should (some #{"       one of: clear | cloudy | overcast | drizzle | rain | downpour | storm |"} lines))
+        (should (some #{"       fog | mist | snow | sleet | hail | wind"} lines))
         (should (every? #(<= (count %) 80) lines))))
 
     (it "renders no columns section for a step that declares none"

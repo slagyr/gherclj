@@ -102,7 +102,26 @@
                     (columns/column "a" :required))
       (should-throw IllegalArgumentException
                     "column \"a\": the description is missing (it comes before the options)"
-                    (columns/column "a"))))
+                    (columns/column "a")))
+
+    (it "refuses a blank description as it refuses a missing one"
+      (should-throw IllegalArgumentException
+                    "column \"a\": the description is missing (it comes before the options)"
+                    (columns/column "a" ""))
+      (should-throw IllegalArgumentException
+                    "column \"a\": the description is missing (it comes before the options)"
+                    (columns/column "a" "   " :required)))
+
+    (it "refuses a numeral in an int column's :one-of, which :int already allows"
+      (should-throw IllegalArgumentException
+                    "column \"turns\": :one-of lists \"3\", which :int already allows"
+                    (columns/column "turns" "turns left" :int :one-of ["3" "none"]))
+      (should-throw IllegalArgumentException
+                    "column \"turns\": :one-of lists \"-1\", which :int already allows"
+                    (columns/column "turns" "turns left" :one-of ["none" "-1"] :int)))
+
+    (it "takes numerals in the :one-of of a column that is not :int"
+      (should= ["3" "none"] (:values (columns/column "turns" "turns left" :one-of ["3" "none"])))))
 
   (context "flatten-columns"
 
@@ -182,6 +201,23 @@
                 "column \"rolls\" is given twice for \"{who} acts:\""]
                (mapv :message (check (step-with 4 ["does" "rolls" "rolls"] [5] [["attacks" "1" "2"]])))))
 
+    (it "wraps a long list of declared columns at 80, lining up after the label"
+      (let [names (map #(str "column-" %) (range 1 11))
+            cols (mapv #(columns/column % "a column") names)
+            [problem] (columns/check-table cols "the wide table:" (step-with 4 ["nope"] [5] [["x"]]))]
+        (should= (str "Declared columns: column-1, column-2, column-3, column-4, column-5, column-6,\n"
+                      "                  column-7, column-8, column-9, column-10")
+                 (:detail problem))))
+
+    (it "wraps a long list of allowed values at 80, lining up after the label"
+      (let [values ["clear" "cloudy" "overcast" "drizzle" "rain" "downpour" "storm"
+                    "fog" "mist" "snow" "sleet" "hail" "wind"]
+            cols [(columns/column "sky" "the sky" :one-of values)]
+            [problem] (columns/check-table cols "the weather:" (step-with 4 ["sky"] [5] [["thunder"]]))]
+        (should= (str "Allowed: clear, cloudy, overcast, drizzle, rain, downpour, storm, fog, mist,\n"
+                      "         snow, sleet, hail, wind")
+                 (:detail problem))))
+
     (it "takes a whole number or one of its words in an int column with one-of"
       (let [clock [(columns/column "turns" "turns left, or none" :int :one-of ["none"])]]
         (should= [] (columns/check-table clock "the clock:"
@@ -204,15 +240,15 @@
 
     (it "lines up names and descriptions, marking required words with *, with allowed values on their own line"
       (should= ["does *  what is done"
-                "        moves | attacks | dodges"
+                "        one of: moves | attacks | dodges"
                 "to      a target or a square"
                 "roll    the die to load"
                 "        whole number"]
                (columns/column-lines acts-columns)))
 
-    (it "shows whole number then the words when an int column has one-of"
+    (it "shows whole number, or one of the words, when an int column has one-of"
       (should= ["turns  turns left, or none"
-                "       whole number | none"]
+                "       whole number, or one of: none"]
                (columns/column-lines [(columns/column "turns" "turns left, or none" :int :one-of ["none"])])))
 
     (it "keeps a description of exactly the width on one line"
@@ -227,19 +263,29 @@
                  (columns/column-lines [(columns/column "n" desc)]))))
 
     (it "keeps a value list of exactly the width on one line"
-      (let [values [(apply str (repeat 35 "a")) (apply str (repeat 39 "b"))]
+      (let [values [(apply str (repeat 27 "a")) (apply str (repeat 39 "b"))]
             lines (columns/column-lines [(columns/column "n" "d" :one-of values)])]
-        (should= ["n  d" (str "   " (first values) " | " (second values))] lines)
+        (should= ["n  d" (str "   one of: " (first values) " | " (second values))] lines)
         (should= 80 (count (second lines)))))
 
     (it "breaks a value list one past the width after a |"
-      (let [values [(apply str (repeat 35 "a")) (apply str (repeat 40 "b"))]]
-        (should= ["n  d" (str "   " (first values) " |") (str "   " (second values))]
+      (let [values [(apply str (repeat 27 "a")) (apply str (repeat 40 "b"))]]
+        (should= ["n  d" (str "   one of: " (first values) " |") (str "   " (second values))]
                  (columns/column-lines [(columns/column "n" "d" :one-of values)]))))
+
+    (it "keeps the one-of marker with the first value"
+      (let [first-value (apply str (repeat 75 "a"))]
+        (should= ["n  d" (str "   one of: " first-value " |") "   b"]
+                 (columns/column-lines [(columns/column "n" "d" :one-of [first-value "b"])]))))
+
+    (it "wraps the words of an int column with one-of after the marker"
+      (let [values [(apply str (repeat 44 "a")) "b"]]
+        (should= ["n  d" "   whole number," (str "   or one of: " (first values) " |") "   b"]
+                 (columns/column-lines [(columns/column "n" "d" :int :one-of values)] 60))))
 
     (it "gives a single value longer than the line a line of its own"
       (let [long-value (apply str (repeat 90 "z"))]
-        (should= ["n  d" "   a |" (str "   " long-value " |") "   b"]
+        (should= ["n  d" "   one of: a |" (str "   " long-value " |") "   b"]
                  (columns/column-lines [(columns/column "n" "d" :one-of ["a" long-value "b"])]))))
 
     (it "wraps to a narrower width when the caller indents the lines"
@@ -248,6 +294,27 @@
 
     (it "is empty when nothing is declared"
       (should= [] (columns/column-lines []))))
+
+  (context "labelled-list"
+
+    (it "joins the items after the label"
+      (should= "Allowed: moves, attacks, dodges"
+               (columns/labelled-list "Allowed:" ["moves" "attacks" "dodges"])))
+
+    (it "keeps a list on one line when its printed line is exactly the width"
+      (let [items [(apply str (repeat 30 "a")) (apply str (repeat 37 "b"))]
+            detail (columns/labelled-list "Allowed:" items)]
+        (should= (str "Allowed: " (first items) ", " (second items)) detail)
+        (should= 80 (count (str "  " detail)))))
+
+    (it "breaks a list one past the width after a comma, lining up after the label"
+      (let [items [(apply str (repeat 30 "a")) (apply str (repeat 38 "b"))]]
+        (should= (str "Allowed: " (first items) ",\n"
+                      "         " (second items))
+                 (columns/labelled-list "Allowed:" items))))
+
+    (it "is the label alone when there are no items"
+      (should= "Declared columns:" (columns/labelled-list "Declared columns:" []))))
 
   (context "data"
 
@@ -292,6 +359,19 @@
       (should-throw IllegalArgumentException
                     "row \"a\": the description is missing (it comes before the options)"
                     (columns/row "a")))
+
+    (it "refuses a blank description as it refuses a missing one"
+      (should-throw IllegalArgumentException
+                    "row \"a\": the description is missing (it comes before the options)"
+                    (columns/row "a" ""))
+      (should-throw IllegalArgumentException
+                    "row \"a\": the description is missing (it comes before the options)"
+                    (columns/row "a" "  ")))
+
+    (it "refuses a numeral in an int row's :one-of, which :int already allows"
+      (should-throw IllegalArgumentException
+                    "row \"scenes\": :one-of lists \"3\", which :int already allows"
+                    (columns/row "scenes" "how long it runs" :int :one-of ["none" "3"])))
 
     (it "checks :one-of as a column does"
       (should-throw IllegalArgumentException "row \"telling\": :one-of takes strings"
@@ -410,6 +490,14 @@
                  :message "\"many\" in row \"scenes\" is not a whole number for \"a game at the door:\""}]
                (check-game (row-step ["heroes" "Finn"] ["scenes" "many"]))))
 
+    (it "wraps a long list of declared rows at 80, lining up after the label"
+      (let [names (map #(str "row-word-" %) (range 1 9))
+            declared (columns/declarations (mapv #(columns/row % "a word") names))
+            [problem] (columns/check-step declared "the long game:" (row-step ["nope" "x"]))]
+        (should= (str "Declared rows: row-word-1, row-word-2, row-word-3, row-word-4, row-word-5,\n"
+                      "               row-word-6, row-word-7, row-word-8")
+                 (:detail problem))))
+
     (it "takes a whole number or one of its words in an int row with one-of"
       (let [declaration (columns/declarations [(columns/row "scenes" "how long it runs" :int :one-of ["none"])])]
         (should= [] (columns/check-step declaration "the door:" (row-step ["scenes" "4"])))
@@ -485,6 +573,13 @@
       (should= "a.feature:3: \"x\" matches more than one step:\n  x  (a.clj:1)\n  x  (b.clj:2)"
                (columns/format-problem "a.feature" {:line 3 :message "\"x\" matches more than one step:"
                                                     :detail "x  (a.clj:1)\nx  (b.clj:2)"})))
+
+    (it "keeps a wrapped detail's continuation lines lined up after its label"
+      (should= (str "a.feature:5: \"x\" is not allowed\n"
+                    "  Allowed: a,\n"
+                    "           b")
+               (columns/format-problem "a.feature" {:line 5 :message "\"x\" is not allowed"
+                                                    :detail "Allowed: a,\n         b"})))
 
     (it "puts the detail on its own indented line"
       (should= "battle.feature:4: unknown column \"rolls\"\n  Declared columns: does, to"

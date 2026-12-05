@@ -1,7 +1,8 @@
 (ns gherclj.sample.table-steps
   "Fixture for features/table_vocabulary.feature: table steps that declare
    their columns, a shared group of columns, an int column with one-of, a
-   long description and value list, and one step that declares nothing.
+   long description and value list, one step that declares nothing and one
+   with a long docstring.
    Each helper prints the headers it receives."
   (:require [clojure.string :as str]
             [gherclj.core :refer [defgiven defwhen column helper!]]))
@@ -17,6 +18,7 @@
 (defn log [table] (print-headers "log" table))
 (defn clock [table] (print-headers "clock" table))
 (defn weather [table] (print-headers "weather" table))
+(defn forecast [] (println "forecast read"))
 
 (def creature-columns
   [(column "name" "who it is" :required)
@@ -47,3 +49,5 @@
   "What the sky is doing."
   (column "sky" "what the sky looks like from the door, which the narrator mentions when a scene opens outdoors"
           :one-of ["clear" "cloudy" "overcast" "drizzle" "rain" "downpour" "storm" "fog" "mist" "snow" "sleet" "hail" "wind"]))
+
+(defgiven "the forecast is read" table-steps/forecast "What the narrator says about tomorrow's weather when the party rests, which changes nothing in the game but sets the mood for the next scene.")

@@ -179,6 +179,32 @@
                       "              hero was given at the start")
                  output)))
 
+    (it "keeps a step docstring of exactly 80 characters, counting its indent, on one line"
+      (let [doc (str "a " (apply str (repeat 76 "x")))
+            lines (str/split-lines (catalog/render [{:type :given :template "the forecast is read" :doc doc
+                                                     :file "/tmp/t.clj" :line 4}]
+                                                   {:color? false}))]
+        (should= [(str "  " doc)] (drop 2 lines))
+        (should= 80 (count (nth lines 2)))))
+
+    (it "wraps a step docstring one past 80 characters at its indent"
+      (let [doc (str "a " (apply str (repeat 77 "x")))]
+        (should= (str "Given:\n"
+                      "the forecast is read  (t.clj:4)\n"
+                      "  a\n"
+                      "  " (apply str (repeat 77 "x")))
+                 (catalog/render [{:type :given :template "the forecast is read" :doc doc
+                                   :file "/tmp/t.clj" :line 4}]
+                                 {:color? false}))))
+
+    (it "styles every line of a wrapped step docstring"
+      (let [doc (str "a " (apply str (repeat 77 "x")))
+            output (catalog/render [{:type :given :template "the forecast is read" :doc doc
+                                     :file "/tmp/t.clj" :line 4}]
+                                   {:color? true})]
+        (should (str/includes? output "\n  \u001b[3;33ma\u001b[0m\n"))
+        (should (str/includes? output (str "\n  \u001b[3;33m" (apply str (repeat 77 "x")) "\u001b[0m")))))
+
     (it "wraps declared words to 80 characters, counting their indent"
       (let [output (catalog/render [{:type :given :template "the weather:"
                                      :columns [{:name "sky" :required false

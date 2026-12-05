@@ -31,6 +31,19 @@
     (throw (declaration-error (str label ": :one-of lists " (pr-str twice) " twice"))))
   (if (set? values) (vec (sort values)) (vec values)))
 
+(defn- whole-number? [s]
+  (boolean (re-matches #"-?\d+" s)))
+
+(defn- check-int-one-of!
+  "An int word's :one-of lists the words it takes besides whole numbers; a
+   numeral there is already allowed by :int, and probably a mistake."
+  [label {:keys [type values] :as word}]
+  (when (= :int type)
+    (when-let [numeral (first (filter whole-number? values))]
+      (throw (declaration-error (str label ": :one-of lists " (pr-str numeral)
+                                     ", which :int already allows")))))
+  word)
+
 (defn- parse-options [kind word-name options]
   (let [label (str kind " " (pr-str word-name))]
     (loop [opts options
@@ -41,14 +54,14 @@
           :int (recur (rest opts) (assoc result :type :int))
           :one-of (recur (nnext opts) (assoc result :values (one-of-values label (second opts))))
           (throw (declaration-error (str label ": unknown option " (pr-str opt)))))
-        result))))
+        (check-int-one-of! label result)))))
 
 (defn- missing-description [kind word-name]
   (declaration-error (str kind " " (pr-str word-name)
                           ": the description is missing (it comes before the options)")))
 
 (defn- word [kind word-name description options]
-  (when-not (string? description)
+  (when-not (and (string? description) (not (str/blank? description)))
     (throw (missing-description kind word-name)))
   (merge {:name word-name :description description}
          (parse-options kind word-name options)))
@@ -194,24 +207,29 @@
 (defn- label [{:keys [name required]}]
   (if required (str name " *") name))
 
-(defn- allowed
-  "What a word's cells may hold: `whole number` for an int word, then its
-   :one-of values."
-  [{:keys [type values]}]
-  (cond-> []
-    (= :int type) (conj "whole number")
-    (seq values) (into values)))
+(defn- value-words
+  "A word's :one-of values as words to wrap: joined by ` | `, so a line
+   breaks only after a ` |`, the first carrying the `one of:` marker."
+  [marker values]
+  (let [words (concat (map #(str % " |") (butlast values)) [(last values)])]
+    (cons (str marker " " (first words)) (rest words))))
 
 (defn- value-lines
-  "Allowed values joined by ` | `, wrapped after a ` |`."
-  [values width]
-  (when (seq values)
-    (wrap-words (concat (map #(str % " |") (butlast values)) [(last values)]) width)))
+  "What a word's cells may hold, marked so it does not read as more
+   description: `whole number` for an int word, `one of: a | b` for its
+   :one-of values, or `whole number, or one of: a | b` for both. Nil when
+   the word takes anything."
+  [{:keys [type values]} width]
+  (let [int? (= :int type)]
+    (cond
+      (and int? (seq values)) (wrap-words (cons "whole number," (value-words "or one of:" values)) width)
+      int? ["whole number"]
+      (seq values) (wrap-words (value-words "one of:" values) width))))
 
 (defn column-lines
   "Lines showing declared words, for the catalog: name (* when required)
-   and description, then the allowed values or `whole number` on a line of
-   their own. Descriptions and value lists wrap to width (default 80, the
+   and description, then what the cells may hold (`one of: a | b`, `whole
+   number`, or `whole number, or one of: a | b`) on a line of their own. Descriptions and value lists wrap to width (default 80, the
    caller's indent subtracted), continuation lines starting where the
    description starts."
   ([columns] (column-lines columns line-width))
@@ -223,7 +241,7 @@
            indent (spaces label-width)]
        (vec (mapcat (fn [col]
                       (let [[first-line & more] (concat (or (seq (wrap-text (:description col) text-width)) [""])
-                                                        (value-lines (allowed col) text-width))]
+                                                        (value-lines col text-width))]
                         (cons (str/trimr (str (label col) (spaces (- label-width (count (label col)))) first-line))
                               (map #(str indent %) more))))
                     columns))))))
@@ -232,10 +250,29 @@
 
 (defn- quoted [s] (str "\"" s "\""))
 
+(def ^:private problem-indent
+  "How far `format-problem` indents a problem's detail."
+  "  ")
+
+(defn labelled-list
+  "A label and items joined by `, `, wrapped so each printed line, indented
+   as `format-problem` indents a detail, is no wider than width (default
+   80). A line breaks only after a comma, and continuation lines line up
+   after the label."
+  ([label items] (labelled-list label items line-width))
+  ([label items width]
+   (if (empty? items)
+     label
+     (let [prefix (str label " ")
+           words (concat (map #(str % ",") (butlast items)) [(last items)])
+           [first-line & more] (wrap-words words (- width (count problem-indent) (count prefix)))]
+       (str/join "\n" (cons (str prefix first-line)
+                            (map #(str (spaces (count prefix)) %) more)))))))
+
 (defn- declared-names
   ([columns] (declared-names "columns" columns))
   ([kinds declared]
-   (str "Declared " kinds ": " (str/join ", " (map :name declared)))))
+   (labelled-list (str "Declared " kinds ":") (map :name declared))))
 
 (defn- header-problems [columns phrase {:keys [headers header-line]}]
   (let [declared (set (map :name columns))
@@ -256,14 +293,11 @@
         {:line header-line :at :header
          :message (str "missing required column " (quoted name) " for " (quoted phrase))}))))
 
-(defn- whole-number? [s]
-  (boolean (re-matches #"-?\d+" s)))
-
 (defn- not-allowed [kind name phrase cell line allowed-values]
   {:line line :at :row
    :message (str (quoted cell) " is not allowed in " kind " " (quoted name)
                  " for " (quoted phrase))
-   :detail (str "Allowed: " (str/join ", " allowed-values))})
+   :detail (labelled-list "Allowed:" allowed-values)})
 
 (defn- value-problems
   "A filled cell against the word's type and :one-of. An int word with
@@ -438,4 +472,4 @@
    lines that follow."
   [source {:keys [line message detail]}]
   (str source ":" line ": " message
-       (when detail (str "\n  " (str/replace detail "\n" "\n  ")))))
+       (when detail (str "\n" problem-indent (str/replace detail "\n" (str "\n" problem-indent))))))

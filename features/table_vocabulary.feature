@@ -363,7 +363,6 @@ Feature: Table vocabulary
     When running gherclj with "-s gherclj.sample.table-steps steps drizzle"
     Then the output should not contain "the weather:"
 
-  @wip
   Scenario: steps wraps a long step docstring at 80 characters
     When running gherclj with "-s gherclj.sample.table-steps steps"
     Then the catalog output should include:
@@ -373,7 +372,6 @@ Feature: Table vocabulary
         changes nothing in the game but sets the mood for the next scene.
       """
 
-  @wip
   Scenario: A long list of allowed values in a generation problem wraps at 80 characters
     Given the feature "battle.feature" contains:
       """
