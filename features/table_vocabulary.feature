@@ -299,3 +299,34 @@ Feature: Table vocabulary
     Then the error output should contain lines:
       | features/battle.feature:4: column "does" is given twice for "{who} acts:" |
     And the exit code should be non-zero
+
+  @wip
+  Scenario: An int column with one-of takes a whole number or one of its words
+    Given the feature "battle.feature" contains:
+      """
+      Feature: Battle
+        Scenario: Time runs down
+          Given the clock:
+            | turns |
+            | 3     |
+            | none  |
+      """
+    When running gherclj with "-f features -s gherclj.sample.table-steps"
+    Then the output should contain "clock got: turns"
+    And the exit code should be zero
+
+  @wip
+  Scenario: An int column with one-of refuses anything else and says what it takes
+    Given the feature "battle.feature" contains:
+      """
+      Feature: Battle
+        Scenario: Time runs down
+          Given the clock:
+            | turns |
+            | lots  |
+      """
+    When running gherclj with "-f features -s gherclj.sample.table-steps"
+    Then the error output should contain lines:
+      | features/battle.feature:5: "lots" is not allowed in column "turns" for "the clock:" |
+      | Allowed: a whole number, none                                                      |
+    And the exit code should be non-zero
