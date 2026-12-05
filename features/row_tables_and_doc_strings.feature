@@ -247,8 +247,10 @@ Feature: Row tables and doc-strings
         The game the scenario plays.
         rows
           heroes *  who is at the door
-          telling   how it is told      full | streamlined | balanced
-          scenes    how long it runs    whole number
+          telling   how it is told
+                    full | streamlined | balanced
+          scenes    how long it runs
+                    whole number
       """
 
   Scenario: steps shows a doc-string step's description

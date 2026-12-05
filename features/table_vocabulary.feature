@@ -230,9 +230,11 @@ Feature: Table vocabulary
       {who} acts:  (table_steps.clj:
         What a hero does on their turn, one row per thing done.
         columns
-          does *  what is done          moves | attacks | dodges
+          does *  what is done
+                  moves | attacks | dodges
           to      a target or a square
-          roll    the die to load       whole number
+          roll    the die to load
+                  whole number
       """
 
   Scenario: A step that includes a shared group shows its full list
@@ -243,7 +245,8 @@ Feature: Table vocabulary
         What the party fights.
         columns
           name *  who it is
-          hp      hit points            whole number
+          hp      hit points
+                  whole number
           kind    what sort of monster
       """
 
@@ -330,3 +333,38 @@ Feature: Table vocabulary
       | features/battle.feature:5: "lots" is not allowed in column "turns" for "the clock:" |
       | Allowed: a whole number, none                                                      |
     And the exit code should be non-zero
+
+  @wip
+  Scenario: steps wraps a long description and a long list of values at 80 characters
+    When running gherclj with "-s gherclj.sample.table-steps steps"
+    Then the catalog output should include:
+      """
+      the weather:  (table_steps.clj:
+        What the sky is doing.
+        columns
+          sky  what the sky looks like from the door, which the narrator mentions when
+               a scene opens outdoors
+               clear | cloudy | overcast | drizzle | rain | downpour | storm | fog |
+               mist | snow | sleet | hail | wind
+      """
+
+  @wip
+  Scenario: steps shows an int column with one-of as a whole number or its words
+    When running gherclj with "-s gherclj.sample.table-steps steps"
+    Then the catalog output should include:
+      """
+      the clock:  (table_steps.clj:
+        How long is left.
+        columns
+          turns  turns left, or none
+                 whole number | none
+      """
+
+  @wip
+  Scenario: steps <word> matches phrases and declared words, not descriptions or values
+    When running gherclj with "-s gherclj.sample.table-steps steps sky"
+    Then the output should contain "the weather:"
+    When running gherclj with "-s gherclj.sample.table-steps steps narrator"
+    Then the output should not contain "the weather:"
+    When running gherclj with "-s gherclj.sample.table-steps steps drizzle"
+    Then the output should not contain "the weather:"
