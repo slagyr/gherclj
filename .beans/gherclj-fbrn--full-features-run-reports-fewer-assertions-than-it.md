@@ -1,12 +1,15 @@
 ---
 # gherclj-fbrn
 title: A nested gherclj run switches the assertion framework for good; later scenarios check nothing
-status: todo
+status: completed
 type: bug
 priority: high
+tags:
+    - unverified
 created_at: 2026-12-04T23:13:11Z
-updated_at: 2026-12-04T23:13:11Z
+updated_at: 2026-12-05T02:14:40Z
 ---
+
 ## Problem
 
 Found as an assertion undercount while verifying gherclj-a680: `bb features` reported 269 examples and 469 assertions, while the per-file runs added up to 665. The cause is worse than a miscount: **in `bb features` and `clj -M:features`, every scenario after one particular scenario checks nothing.**
@@ -36,3 +39,12 @@ Also:
 
 - `bb features` and `clj -M:features` report at least 666 assertions (all of them, as the per-file runs do), and a deliberately broken expected value in a scenario that runs after the lifecycle scenario fails the full run (check by hand, then revert).
 - `bb spec`, `bb features` and `bb test-all` green.
+
+## Summary of Changes
+
+- `fw/run-specs` for `:clojure/speclj` and `:clojure/test` now wrap their body in `(binding [g/*framework* X] …)` instead of calling `g/set-framework!`, so the caller's framework (bound or root) is untouched after the run.
+- clojure.test's `ct-assert` throws an `AssertionError` with the assertion's message when a failing assertion is made outside a clojure.test run (`ct/*report-counters*` nil). Passing assertions still report `:pass` and never throw.
+- New step "the assertion framework should be the one in use before the run" (`spec/gherclj/features/steps/lifecycle_hooks.clj`): `run-through-gherclj!` records `g/*framework*` just before the nested run. Verified the scenario fails with the binding reverted (`Expected: :clojure/speclj, Actual: :clojure/test`) and passes with it; `@wip` removed from `features/lifecycle_hooks.feature:134`.
+- Unit specs: framework scope for both run-specs (bound caller kept, framework in effect during the run, nil root stays nil) and clojure.test throw/no-throw outside a run. The existing clojure.test failure-path specs now bind `*report-counters*`, since they test reporting inside a run.
+- `bb features` / `clj -M:features`: 270 examples, 0 failures, 667 assertions (was 269 / 469; 666 plus the new scenario's one). By hand: a broken expected value in `features/generation/table_rendering.feature:31` failed the full `bb features` run (1 failure, exit 1); reverted.
+- `bb test-all` green. CHANGES.md Fixed entry under Unreleased.

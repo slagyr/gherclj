@@ -76,13 +76,13 @@
 
 (defmethod fw/run-specs :clojure/speclj
   [config]
-  (g/set-framework! :clojure/speclj)
-  (let [args (run-args config)]
-    (lifecycle/run-before-all-hooks!)
-    (try
-      (apply speclj/run args)
-      (finally
-        (lifecycle/run-after-all-hooks!)))))
+  (binding [g/*framework* :clojure/speclj]
+    (let [args (run-args config)]
+      (lifecycle/run-before-all-hooks!)
+      (try
+        (apply speclj/run args)
+        (finally
+          (lifecycle/run-after-all-hooks!))))))
 
 (defn- count-assertion! []
   (components/inc-assertions!))

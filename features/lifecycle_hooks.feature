@@ -130,7 +130,6 @@ Feature: Lifecycle hooks
       | after-feature   |
       | after-all       |
 
-  @wip
   Scenario: A gherclj run leaves the caller's assertion framework as it was
     Given a feature named "Hooks" from source "hooks.feature"
     And a scenario "Passes" with steps:

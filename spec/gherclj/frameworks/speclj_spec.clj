@@ -140,6 +140,29 @@
         (should= ["-c" "tmp/generated" "-s" "src" "-f" "documentation" "-c" "-P"]
                  @captured)))
 
+    (it "uses speclj for the run and leaves a bound caller framework as it was"
+      (let [during (atom nil)]
+        (binding [g/*framework* :clojure/test]
+          (with-redefs [speclj.cli/run                          (fn [& _] (reset! during g/*framework*) 0)
+                        gherclj.lifecycle/run-before-all-hooks! (fn [])
+                        gherclj.lifecycle/run-after-all-hooks!  (fn [])]
+            (fw/run-specs {:framework :clojure/speclj :output-dir "tmp/generated"}))
+          (should= :clojure/speclj @during)
+          (should= :clojure/test g/*framework*))))
+
+    (it "leaves a nil root framework nil"
+      (let [root g/*framework*]
+        (should-not (thread-bound? #'g/*framework*))
+        (alter-var-root #'g/*framework* (constantly nil))
+        (try
+          (with-redefs [speclj.cli/run                          (fn [& _] 0)
+                        gherclj.lifecycle/run-before-all-hooks! (fn [])
+                        gherclj.lifecycle/run-after-all-hooks!  (fn [])]
+            (fw/run-specs {:framework :clojure/speclj :output-dir "tmp/generated"}))
+          (should-be-nil g/*framework*)
+          (finally
+            (alter-var-root #'g/*framework* (constantly root))))))
+
     (it "still runs after-all hooks when speclj/run throws"
       (let [after-called (atom false)]
         (with-redefs [speclj.cli/run                     (fn [& _] (throw (RuntimeException. "runner error")))

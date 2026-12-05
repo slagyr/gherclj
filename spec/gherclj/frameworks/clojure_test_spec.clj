@@ -130,12 +130,12 @@
     (it "should-not-be-nil passes for non-nil"
       (g/should-not-be-nil :something)))
 
-  (context "assertion method failure paths"
+  (context "assertion method failure paths inside a clojure.test run"
 
     (around [it]
-      (g/set-framework! :clojure/test)
-      (it)
-      (g/set-framework! nil))
+      (binding [g/*framework* :clojure/test
+                clojure.test/*report-counters* (ref clojure.test/*initial-report-counters*)]
+        (it)))
 
     (it "should= reports :fail with message when values differ"
       (let [reported (atom nil)]
@@ -167,6 +167,53 @@
         (with-redefs [clojure.test/do-report #(reset! reported %)]
           (g/should-not-be-nil nil))
         (should= :fail (:type @reported)))))
+
+  (context "assertions outside a clojure.test run"
+
+    (around [it]
+      (binding [g/*framework* :clojure/test
+                clojure.test/*report-counters* nil]
+        (it)))
+
+    (it "should= throws with its message when it fails"
+      (should-throw AssertionError "Expected: 1\n  Actual: 2"
+                    (g/should= 1 2)))
+
+    (it "should= does not throw when it passes"
+      (should-not-throw (g/should= 1 1))))
+
+  (context "run-specs framework scope"
+
+    (with output-dir (str (System/getProperty "java.io.tmpdir") "/gherclj-ct-scope-test"))
+
+    (around [it]
+      (io/make-parents (io/file @output-dir "placeholder"))
+      (try
+        (it)
+        (finally
+          (doseq [f (reverse (file-seq (io/file @output-dir)))]
+            (.delete f)))))
+
+    (it "uses clojure.test for the run and leaves a bound caller framework as it was"
+      (let [during (atom nil)]
+        (binding [g/*framework* :clojure/speclj]
+          (with-redefs [gherclj.lifecycle/run-before-all-hooks! (fn [] (reset! during g/*framework*))
+                        gherclj.lifecycle/run-after-all-hooks!  (fn [])]
+            (fw/run-specs {:framework :clojure/test :output-dir @output-dir}))
+          (should= :clojure/test @during)
+          (should= :clojure/speclj g/*framework*))))
+
+    (it "leaves a nil root framework nil"
+      (let [root g/*framework*]
+        (should-not (thread-bound? #'g/*framework*))
+        (alter-var-root #'g/*framework* (constantly nil))
+        (try
+          (with-redefs [gherclj.lifecycle/run-before-all-hooks! (fn [])
+                        gherclj.lifecycle/run-after-all-hooks!  (fn [])]
+            (fw/run-specs {:framework :clojure/test :output-dir @output-dir}))
+          (should-be-nil g/*framework*)
+          (finally
+            (alter-var-root #'g/*framework* (constantly root)))))))
 
   (context "run-specs"
 

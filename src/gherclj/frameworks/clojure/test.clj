@@ -80,30 +80,34 @@
 
 (defmethod fw/run-specs :clojure/test
   [config]
-  (g/set-framework! :clojure/test)
-  (let [output-dir (or (:output-dir config) "target/gherclj/generated")
-        dir (clojure.java.io/file output-dir)
-        test-files (->> (file-seq dir)
-                        (filter #(str/ends-with? (.getName %) ".clj"))
-                        (sort-by #(str (.toPath %))))
-        test-nses (keep read-ns-name test-files)]
-    (lifecycle/run-before-all-hooks!)
-    (try
-      (doseq [ns-sym test-nses]
-        (when (find-ns ns-sym)
-          (remove-ns ns-sym)))
-      (doseq [f test-files]
-        (load-file (.getPath f)))
-      (let [loaded (keep find-ns test-nses)]
-        (binding [ct/*test-out* (java.io.StringWriter.)]
-          (apply (resolve 'clojure.test/run-tests) loaded)))
-      (finally
-        (lifecycle/run-after-all-hooks!)))))
+  (binding [g/*framework* :clojure/test]
+    (let [output-dir (or (:output-dir config) "target/gherclj/generated")
+          dir (clojure.java.io/file output-dir)
+          test-files (->> (file-seq dir)
+                          (filter #(str/ends-with? (.getName %) ".clj"))
+                          (sort-by #(str (.toPath %))))
+          test-nses (keep read-ns-name test-files)]
+      (lifecycle/run-before-all-hooks!)
+      (try
+        (doseq [ns-sym test-nses]
+          (when (find-ns ns-sym)
+            (remove-ns ns-sym)))
+        (doseq [f test-files]
+          (load-file (.getPath f)))
+        (let [loaded (keep find-ns test-nses)]
+          (binding [ct/*test-out* (java.io.StringWriter.)]
+            (apply (resolve 'clojure.test/run-tests) loaded)))
+        (finally
+          (lifecycle/run-after-all-hooks!))))))
 
-(defn- ct-assert [pass? msg]
-  (ct/do-report (if pass?
-                  {:type :pass :message msg}
-                  {:type :fail :message msg})))
+(defn- ct-assert
+  "Report to clojure.test. Outside a clojure.test run (no report counters),
+  a failure throws with its message, since a report alone would go unseen."
+  [pass? msg]
+  (cond
+    pass? (ct/do-report {:type :pass :message msg})
+    (nil? ct/*report-counters*) (throw (AssertionError. msg))
+    :else (ct/do-report {:type :fail :message msg})))
 
 (defmethod g/should= :clojure/test [expected actual]
   (ct-assert (= expected actual)

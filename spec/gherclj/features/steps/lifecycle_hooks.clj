@@ -137,9 +137,13 @@
   (let [fw (keyword (str/replace framework #"^:" ""))]
     (write-feature-ir!)
     (pipeline/run! (pipeline-config fw))
+    (g/assoc! :framework-before-run g/*framework*)
     (g/assoc! :run-result
               (fw/run-specs {:output-dir (output-dir)
                               :framework fw}))))
+
+(defn framework-should-be-unchanged []
+  (g/should= (g/get :framework-before-run) g/*framework*))
 
 (defn recorded-events-should-be [table]
   (g/should= (mapv first (:rows table)) (events-recorded)))
@@ -191,3 +195,6 @@
 (defthen "the run should fail" lifecycle-hooks/run-should-fail)
 
 (defthen "the run should succeed" lifecycle-hooks/run-should-succeed)
+
+(defthen "the assertion framework should be the one in use before the run" lifecycle-hooks/framework-should-be-unchanged
+  "Compares the active assertion framework with the one recorded just before the nested gherclj run.")
