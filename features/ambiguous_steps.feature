@@ -150,3 +150,23 @@ Feature: Step ambiguity detection
     When running gherclj with "-s gherclj.sample.ambiguous-steps ambiguity --json --edn"
     Then the exit code should be non-zero
     And the error output should mention "--json and --edn are mutually exclusive"
+
+  @wip
+  Scenario: An ambiguous step stops generation with its feature line, not a stack trace
+    Given a features directory containing:
+      | file              |
+      | ambiguous.feature |
+    And the feature "ambiguous.feature" contains:
+      """
+      Feature: Login
+        Scenario: Greet
+          Given a user "alice"
+      """
+    When running gherclj with "-f features -s gherclj.sample.ambiguous-steps"
+    Then the error output should contain lines:
+      | features/ambiguous.feature:3: "a user "alice"" matches more than one step: |
+      | a user {name:string}  (ambiguous_steps.clj:14)                             |
+      | a user {handle:string}  (ambiguous_steps.clj:15)                           |
+      | 1 problem; no specs were generated.                                        |
+    And the error output should not contain "Exception"
+    And the exit code should be non-zero
