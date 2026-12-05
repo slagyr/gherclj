@@ -4,10 +4,8 @@ title: 'Asynchronous steps: generated TypeScript and JavaScript specs await each
 status: completed
 type: feature
 priority: normal
-tags:
-    - unverified
 created_at: 2026-12-05T02:26:25Z
-updated_at: 2026-12-05T03:01:37Z
+updated_at: 2026-12-05T03:08:11Z
 ---
 
 ## Problem
