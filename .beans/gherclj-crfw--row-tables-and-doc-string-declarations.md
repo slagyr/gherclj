@@ -1,7 +1,7 @@
 ---
 # gherclj-crfw
 title: Row tables and doc-string declarations
-status: draft
+status: todo
 type: feature
 priority: normal
 created_at: 2026-12-04T19:58:01Z
@@ -66,12 +66,53 @@ gherclj-fjdh's first slice lets a step declare `column`s, a header row then data
 2. **No promised order.** The helper receives a map, nothing more. Go maps, Java's `Map.ofEntries`, Rust's `HashMap` and Clojure maps over eight entries do not keep order, and promising it would mean ordered types in each language. A step that cares about order uses a `column` table. Python, Ruby and JS happen to keep insertion order, but the docs do not promise it. (Refines fjdh decision 6's "in table order where the target keeps order".)
 3. **Placeholders in an outline's word column are allowed.** A `row` table is checked after substitution, words and values alike, so `| <setting> | 3 |` passes or fails per Examples row, and a problem names the Examples row the way `column` tables do. Refusing would be extra code for nothing.
 
-## Acceptance (draft; scenarios to be drafted and reviewed)
+## Acceptance
 
-- A step declares `row`s; its table is read with no header, and the helper receives a map of word → value.
-- A `row` word used twice, a word not declared, a missing `:required` word, a value outside `:one-of`, a non-number where `:int`, and a line with two value cells each fail generation with the feature line.
-- A step declaring both `column` and `row` is refused when the routing namespace loads.
-- `(doc-string …)`: a declared step given no doc-string fails; a declared step given a doc-string or table it does not declare fails.
-- A step that declares nothing behaves as before.
-- `gherclj steps`, `--edn`/`--json` and `gherclj match` show rows and doc-strings.
-- Dogfood scenarios under features/; unit specs. `bb spec`, `bb features` and `bb test-all` green. README and SKILL.md document `row` and `doc-string`.
+The contract is two features, both tagged `@wip`. Done means `@wip` is removed from both and every scenario passes. Run a whole feature with `bb gherclj <file>`, or one scenario with the commands below.
+
+**`features/row_tables_and_doc_strings.feature`** (fixture to write: `src/gherclj/sample/row_steps.clj`, namespace `gherclj.sample.row-steps`, with `"a game at the door:"` declaring rows heroes (required, "who is at the door"), telling (one of full, streamlined, balanced, "how it is told") and scenes (int, "how long it runs"), docstring "The game the scenario plays."; `"{who} says:"` declaring `(doc-string "the hero's words")`, docstring "A hero speaks."; and `"the notes:"` declaring nothing. Helpers print `game got: k=v; …` with keys sorted, `says got: <text>`, `notes got: <text>`):
+
+- `bb gherclj features/row_tables_and_doc_strings.feature:23`: a row table reaches the helper as a map of word to value.
+- `bb gherclj features/row_tables_and_doc_strings.feature:37`: an undeclared word fails and lists the declared ones.
+- `bb gherclj features/row_tables_and_doc_strings.feature:52`: a missing required word.
+- `bb gherclj features/row_tables_and_doc_strings.feature:66`: an empty value in a required word.
+- `bb gherclj features/row_tables_and_doc_strings.feature:80`: a word given twice names the first line.
+- `bb gherclj features/row_tables_and_doc_strings.feature:95`: a line with more than one value.
+- `bb gherclj features/row_tables_and_doc_strings.feature:108`: a value outside one-of lists the allowed values.
+- `bb gherclj features/row_tables_and_doc_strings.feature:123`: a non-number in an int word.
+- `bb gherclj features/row_tables_and_doc_strings.feature:137`: an outline is checked after substitution, words included.
+- `bb gherclj features/row_tables_and_doc_strings.feature:156`: a row step given no table.
+- `bb gherclj features/row_tables_and_doc_strings.feature:171`: a doc-string reaches the helper as text.
+- `bb gherclj features/row_tables_and_doc_strings.feature:185`: a doc-string step given none.
+- `bb gherclj features/row_tables_and_doc_strings.feature:198`: a doc-string step given a table.
+- `bb gherclj features/row_tables_and_doc_strings.feature:212`: a table step given a doc-string.
+- `bb gherclj features/row_tables_and_doc_strings.feature:227`: a step that declares nothing takes a doc-string unchecked.
+- `bb gherclj features/row_tables_and_doc_strings.feature:243`: `steps` shows rows.
+- `bb gherclj features/row_tables_and_doc_strings.feature:255`: `steps` shows the doc-string.
+- `bb gherclj features/row_tables_and_doc_strings.feature:264`: `steps <word>` finds a row word.
+- `bb gherclj features/row_tables_and_doc_strings.feature:269`: `steps --edn` carries rows and doc-string.
+- `bb gherclj features/row_tables_and_doc_strings.feature:279`: `steps --json` carries rows and doc-string.
+- `bb gherclj features/row_tables_and_doc_strings.feature:289`: `match` shows rows or doc-string.
+
+New steps needed: "the EDN output for {phrase} should have rows:" and the JSON one (mirroring the `columns` steps in `spec/gherclj/features/steps/cli.clj`), and "the EDN/JSON output for {phrase} should have doc-string {text}".
+
+**`features/generation/row_rendering.feature`** (add to `src/gherclj/sample/table_render_steps.clj`: `"the door:"` declaring rows heroes and says, routed to the helper `door`):
+
+- `bb gherclj features/generation/row_rendering.feature:29`: Go `map[string]string`.
+- `bb gherclj features/generation/row_rendering.feature:35`: Java `Map.ofEntries`.
+- `bb gherclj features/generation/row_rendering.feature:41`: C# `Dictionary<string, string>`.
+- `bb gherclj features/generation/row_rendering.feature:47`: Rust `&HashMap::from`.
+- `bb gherclj features/generation/row_rendering.feature:53`: Bash `word\x1fvalue` lines.
+- `bb gherclj features/generation/row_rendering.feature:59`: Python dict.
+
+Unit specs (not scenarios):
+
+- A step declaring both `column` and `row` is refused when its namespace loads.
+- Each row renderer escapes quotes and backslashes; Bash escapes inside `$'…'` and refuses a word or value holding `\x1f`, with the feature line.
+- Ruby, JavaScript, TypeScript and Clojure render a row table as their map literal (Clojure helpers get a plain map; no line keys in any language, since they would collide with words).
+- Compile checks, tagged `:slow` like gherclj-a680's: a generated row step builds in Go, Java, C# and Rust (imports for `Map`, `Dictionary`, `HashMap` included), skipped with a message when the toolchain is missing.
+
+Also:
+
+- README and SKILL.md document `row` and `doc-string`, and README's "What a table helper receives" table gains the row-map types. CHANGES under Unreleased.
+- Existing column-table behaviour unchanged; `bb spec`, `bb features` and `bb test-all` green.
