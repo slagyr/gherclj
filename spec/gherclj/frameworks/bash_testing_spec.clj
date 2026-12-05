@@ -99,14 +99,14 @@
                    (catch clojure.lang.ExceptionInfo e e))]
         (should= "party.feature:4: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper" (ex-message e))))
 
-    (it "marks the refusal as a table problem, so the CLI reports it without a stack trace"
+    (it "marks the refusal as a generation problem, so the CLI reports it without a stack trace"
       (let [table {:headers ["na\u001fme"] :rows [] :header-line 4 :row-lines []}
             e (try (fw/render-step {:framework :bash/testing :_source "party.feature"}
                                    {:name "party" :args [] :line 3 :table table})
                    nil
                    (catch clojure.lang.ExceptionInfo e e))]
         (should= ["party.feature:4: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper"]
-                 (:gherclj/table-problems (ex-data e))))))
+                 (:gherclj/problems (ex-data e))))))
 
   (context "render-step with a row table"
 

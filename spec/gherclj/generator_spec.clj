@@ -46,8 +46,8 @@
            :row-lines (vec (range (+ 2 line) (+ 2 line (count rows))))}})
 
 (defn- problems [ir & [config]]
-  (gen/table-problems (merge {:step-namespaces ['gherclj.generator-spec]} config)
-                      (merge {:source "crew.feature" :feature "Crew"} ir)))
+  (gen/generation-problems (merge {:step-namespaces ['gherclj.generator-spec]} config)
+                           (merge {:source "crew.feature" :feature "Crew"} ir)))
 
 (describe "Generator"
 
@@ -86,7 +86,7 @@
 
     )
 
-  (context "table-problems"
+  (context "generation-problems"
 
     (it "finds none when every declared table is accepted"
       (should= [] (problems {:scenarios [{:scenario "ok"
@@ -154,7 +154,29 @@
     (it "skips scenarios that the tags leave out"
       (should= [] (problems {:scenarios [{:scenario "wip" :tags ["wip"]
                                           :steps [(crew-step 3 ["age"] ["1"])]}]}
-                            {:exclude-tags ["wip"]}))))
+                            {:exclude-tags ["wip"]})))
+
+    (it "reports a step that matches more than one definition, with each definition's source line"
+      (let [twin {:type :when :template "running {what:string}" :regex #"^running (.*)$"
+                  :bindings [{:name "what" :type :string :coerce identity}]
+                  :file "/somewhere/twin_steps.clj" :line 7}]
+        (should= [(str "crew.feature:3: \"running the action\" matches more than one step:\n"
+                       "  running the action  (generator_spec.clj:" (:line (first (filter #(= "running the action" (:template %))
+                                                                                          (core/steps-in-ns 'gherclj.generator-spec))))
+                       ")\n"
+                       "  running {what:string}  (twin_steps.clj:7)")]
+                 (problems {:scenarios [{:scenario "twins"
+                                         :steps [{:type :when :text "running the action" :line 3}]}]}
+                           {:extra-steps [twin]}))))
+
+    (it "names the step's line for an ambiguous step in an outline, before the colon"
+      (let [twin {:type :when :template "running the action" :regex #"^running the action$"
+                  :file "twin_steps.clj" :line 7}]
+        (should (str/starts-with?
+                  (first (problems {:scenarios [{:scenario "outline — 1" :example-line 12
+                                                 :steps [{:type :when :text "running the action" :line 3}]}]}
+                                   {:extra-steps [twin]}))
+                  "crew.feature:12: \"running the action\" matches more than one step (step at line 3):\n")))))
 
   (context "call-step-renderer"
 

@@ -7,40 +7,71 @@
   (:require [clojure.string :as str]))
 
 ;; --- Declaring ---
+;; A mistake in a declaration throws when the step namespace loads, naming
+;; the word (and the step, once the step is known).
 
-(defn- parse-options [kind col-name options]
-  (loop [opts options
-         result {:required false}]
-    (if-let [opt (first opts)]
-      (case opt
-        :required (recur (rest opts) (assoc result :required true))
-        :int (recur (rest opts) (assoc result :type :int))
-        :one-of (let [values (second opts)]
-                  (when-not (and (vector? values) (every? string? values))
-                    (throw (IllegalArgumentException.
-                             (str kind " " (pr-str col-name) ": :one-of takes a vector of strings"))))
-                  (recur (nnext opts) (assoc result :values values)))
-        (throw (IllegalArgumentException.
-                 (str kind " " (pr-str col-name) ": unknown option " (pr-str opt)))))
-      result)))
+(defn- declaration-error [message]
+  (IllegalArgumentException. ^String message))
+
+(defn- duplicate
+  "The first value that appears more than once, in order, or nil."
+  [values]
+  (let [counts (frequencies values)]
+    (some #(when (> (counts %) 1) %) values)))
+
+(defn- one-of-values
+  "Any collection of strings (vector, list, set, a computed seq), as a
+   vector. A set has no order of its own, so it is sorted."
+  [label values]
+  (when-not (and (coll? values) (not (map? values)) (every? string? values))
+    (throw (declaration-error (str label ": :one-of takes strings"))))
+  (when (empty? values)
+    (throw (declaration-error (str label ": :one-of is empty"))))
+  (when-let [twice (duplicate values)]
+    (throw (declaration-error (str label ": :one-of lists " (pr-str twice) " twice"))))
+  (if (set? values) (vec (sort values)) (vec values)))
+
+(defn- parse-options [kind word-name options]
+  (let [label (str kind " " (pr-str word-name))]
+    (loop [opts options
+           result {:required false}]
+      (if-let [opt (first opts)]
+        (case opt
+          :required (recur (rest opts) (assoc result :required true))
+          :int (recur (rest opts) (assoc result :type :int))
+          :one-of (recur (nnext opts) (assoc result :values (one-of-values label (second opts))))
+          (throw (declaration-error (str label ": unknown option " (pr-str opt)))))
+        result))))
+
+(defn- missing-description [kind word-name]
+  (declaration-error (str kind " " (pr-str word-name)
+                          ": the description is missing (it comes before the options)")))
+
+(defn- word [kind word-name description options]
+  (when-not (string? description)
+    (throw (missing-description kind word-name)))
+  (merge {:name word-name :description description}
+         (parse-options kind word-name options)))
 
 (defn column
   "Declare one word across the top of a step's table: a name, a description
    for the catalog, then any of :required, :int and :one-of [\"a\" \"b\"].
+   :one-of takes any collection of strings; with :int, a cell may be a whole
+   number or one of those words.
 
    (column \"does\" \"what is done\" :required :one-of [\"moves\" \"attacks\"])"
-  [col-name description & options]
-  (merge {:name col-name :description description}
-         (parse-options "column" col-name options)))
+  ([col-name] (throw (missing-description "column" col-name)))
+  ([col-name description & options]
+   (word "column" col-name description options)))
 
 (defn row
   "Declare one word down the side of a step's table: each line of the table
    is a word and its value. Takes the same options as `column`.
 
    (row \"telling\" \"how it is told\" :one-of [\"full\" \"streamlined\"])"
-  [row-name description & options]
-  (merge {:name row-name :description description ::row true}
-         (parse-options "row" row-name options)))
+  ([row-name] (throw (missing-description "row" row-name)))
+  ([row-name description & options]
+   (assoc (word "row" row-name description options) ::row true)))
 
 (defn doc-string
   "Declare that a step takes a doc-string, with a description for the catalog.
@@ -76,29 +107,46 @@
                                   (str "not a column: " (pr-str item))))))
                items)))
 
+(defn- step-name [phrase]
+  (if phrase (str "\"" phrase "\"") "a step"))
+
+(defn- check-twice! [phrase kind declared]
+  (when-let [twice (duplicate (map :name declared))]
+    (throw (declaration-error (str (step-name phrase) " declares " kind " " (pr-str twice) " twice")))))
+
+(defn- and-list [items]
+  (if (> (count items) 2)
+    (str (str/join ", " (butlast items)) " and " (last items))
+    (str/join " and " items)))
+
 (defn declarations
   "Columns, rows, doc-strings and groups of them (vectors, as from a shared
    `def`) to a step's declaration: {:columns [...] :rows [...] :doc-string
    description}, each in declaration order, empty or nil when absent.
    A step declares columns, rows or a doc-string, never more than one of
-   them; anything else throws."
-  [items]
-  (let [flat (flatten-declarations items)
-        doc-strings (keep ::doc-string flat)
-        rows (filterv ::row (remove doc-string? flat))
-        cols (filterv #(not (::row %)) (remove doc-string? flat))
-        kinds (cond-> []
-                (seq cols) (conj "columns")
-                (seq rows) (conj "rows")
-                (seq doc-strings) (conj "a doc-string"))]
-    (when (> (count kinds) 1)
-      (throw (IllegalArgumentException.
-               (str "a step declares " (str/join " or " kinds) ", not both"))))
-    (when (> (count doc-strings) 1)
-      (throw (IllegalArgumentException. "a step declares one doc-string, not several")))
-    {:columns cols
-     :rows (mapv #(dissoc % ::row) rows)
-     :doc-string (first doc-strings)}))
+   them, and no word twice; anything else throws, naming the step's phrase
+   when given."
+  ([items] (declarations nil items))
+  ([phrase items]
+   (let [flat (flatten-declarations items)
+         doc-strings (keep ::doc-string flat)
+         rows (filterv ::row (remove doc-string? flat))
+         cols (filterv #(not (::row %)) (remove doc-string? flat))
+         kinds (cond-> []
+                 (seq cols) (conj "columns")
+                 (seq rows) (conj "rows")
+                 (seq doc-strings) (conj "a doc-string"))]
+     (when (> (count kinds) 1)
+       (throw (declaration-error
+                (str (step-name phrase) " declares " (and-list kinds) "; a step takes "
+                     (if (= 2 (count kinds)) "one or the other" "only one of them")))))
+     (when (> (count doc-strings) 1)
+       (throw (declaration-error (str (step-name phrase) " declares a doc-string twice"))))
+     (check-twice! phrase "column" cols)
+     (check-twice! phrase "row" rows)
+     {:columns cols
+      :rows (mapv #(dissoc % ::row) rows)
+      :doc-string (first doc-strings)})))
 
 ;; --- Showing ---
 
@@ -158,13 +206,18 @@
 
 (defn- header-problems [columns phrase {:keys [headers header-line]}]
   (let [declared (set (map :name columns))
-        given (set headers)]
+        given (set headers)
+        counts (frequencies headers)]
     (concat
-      (for [header headers
+      (for [header (distinct headers)
             :when (not (contains? declared header))]
         {:line header-line :at :header
          :message (str "unknown column " (quoted header) " for " (quoted phrase))
          :detail (declared-names columns)})
+      (for [header (distinct headers)
+            :when (> (counts header) 1)]
+        {:line header-line :at :header
+         :message (str "column " (quoted header) " is given twice for " (quoted phrase))})
       (for [{:keys [name required]} columns
             :when (and required (not (contains? given name)))]
         {:line header-line :at :header
@@ -173,7 +226,32 @@
 (defn- whole-number? [s]
   (boolean (re-matches #"-?\d+" s)))
 
-(defn- cell-problems [kind {:keys [name required type values]} phrase cell line]
+(defn- not-allowed [kind name phrase cell line allowed-values]
+  {:line line :at :row
+   :message (str (quoted cell) " is not allowed in " kind " " (quoted name)
+                 " for " (quoted phrase))
+   :detail (str "Allowed: " (str/join ", " allowed-values))})
+
+(defn- value-problems
+  "A filled cell against the word's type and :one-of. An int word with
+   :one-of takes a whole number or one of those words."
+  [kind {:keys [name type values]} phrase cell line]
+  (let [int? (= :int type)
+        listed? (some #{cell} values)]
+    (cond
+      (and int? values)
+      (when-not (or listed? (whole-number? cell))
+        [(not-allowed kind name phrase cell line (cons "a whole number" values))])
+
+      (and values (not listed?))
+      [(not-allowed kind name phrase cell line values)]
+
+      (and int? (not (whole-number? cell)))
+      [{:line line :at :row
+        :message (str (quoted cell) " in " kind " " (quoted name)
+                      " is not a whole number for " (quoted phrase))}])))
+
+(defn- cell-problems [kind {:keys [name required] :as word} phrase cell line]
   (let [blank? (str/blank? cell)]
     (cond
       (and blank? required)
@@ -184,16 +262,7 @@
       []
 
       :else
-      (concat
-        (when (and values (not (some #{cell} values)))
-          [{:line line :at :row
-            :message (str (quoted cell) " is not allowed in " kind " " (quoted name)
-                          " for " (quoted phrase))
-            :detail (str "Allowed: " (str/join ", " values))}])
-        (when (and (= :int type) (not (whole-number? cell)))
-          [{:line line :at :row
-            :message (str (quoted cell) " in " kind " " (quoted name)
-                          " is not a whole number for " (quoted phrase))}])))))
+      (vec (value-problems kind word phrase cell line)))))
 
 (defn- row-problems [columns phrase {:keys [headers rows row-lines]}]
   (let [by-name (into {} (map (juxt :name identity)) columns)]
@@ -332,7 +401,8 @@
       (doc-string-step-problems doc-string phrase node))))
 
 (defn format-problem
-  "One problem as `source:line: message`, with any detail on the next line."
+  "One problem as `source:line: message`, with any detail indented on the
+   lines that follow."
   [source {:keys [line message detail]}]
   (str source ":" line ": " message
-       (when detail (str "\n  " detail))))
+       (when detail (str "\n  " (str/replace detail "\n" "\n  ")))))

@@ -151,7 +151,6 @@ Feature: Step ambiguity detection
     Then the exit code should be non-zero
     And the error output should mention "--json and --edn are mutually exclusive"
 
-  @wip
   Scenario: An ambiguous step stops generation with its feature line, not a stack trace
     Given a features directory containing:
       | file              |

@@ -161,7 +161,7 @@
         (should-not (contains? step :declared-doc-string))))
 
     (it "refuses a step declaring both columns and rows when its namespace loads"
-      (should= "a step declares columns or rows, not both"
+      (should= "\"a muddle:\" declares columns and rows; a step takes one or the other"
                (root-message
                  #(load-string
                     (str "(ns gherclj.core-spec.both-kinds"
@@ -169,7 +169,27 @@
                          "(defgiven \"a muddle:\" both-kinds/muddle"
                          "  (column \"name\" \"who it is\")"
                          "  (row \"scenes\" \"how long it runs\"))"))))
-      (should= [] (core/steps-in-ns 'gherclj.core-spec.both-kinds))))
+      (should= [] (core/steps-in-ns 'gherclj.core-spec.both-kinds)))
+
+    (it "refuses a step declaring a column twice when its namespace loads, naming the step"
+      (should= "\"{who} acts:\" declares column \"to\" twice"
+               (root-message
+                 #(load-string
+                    (str "(ns gherclj.core-spec.twice"
+                         "  (:require [gherclj.core :refer [defwhen column]]))"
+                         "(defwhen \"{who} acts:\" twice/acts"
+                         "  (column \"to\" \"a target\")"
+                         "  (column \"to\" \"a square\"))"))))
+      (should= [] (core/steps-in-ns 'gherclj.core-spec.twice)))
+
+    (it "refuses a column whose description is missing when its namespace loads"
+      (should= "column \"a\": the description is missing (it comes before the options)"
+               (root-message
+                 #(load-string
+                    (str "(ns gherclj.core-spec.no-description"
+                         "  (:require [gherclj.core :refer [defgiven column]]))"
+                         "(defgiven \"the as:\" no-description/as"
+                         "  (column \"a\" :required))"))))))
 
   (context "loading a step namespace twice"
 

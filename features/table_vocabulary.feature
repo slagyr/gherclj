@@ -288,7 +288,6 @@ Feature: Table vocabulary
       | to      a target     |
       | roll    the die      |
 
-  @wip
   Scenario: A header given twice fails generation
     Given the feature "battle.feature" contains:
       """
@@ -303,7 +302,6 @@ Feature: Table vocabulary
       | features/battle.feature:4: column "does" is given twice for "{who} acts:" |
     And the exit code should be non-zero
 
-  @wip
   Scenario: An int column with one-of takes a whole number or one of its words
     Given the feature "battle.feature" contains:
       """
@@ -318,7 +316,6 @@ Feature: Table vocabulary
     Then the output should contain "clock got: turns"
     And the exit code should be zero
 
-  @wip
   Scenario: An int column with one-of refuses anything else and says what it takes
     Given the feature "battle.feature" contains:
       """

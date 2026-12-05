@@ -186,7 +186,7 @@
             (let [result (fw/run-specs resolved-config)]
               (if (failures? result) 1 0))
             (catch clojure.lang.ExceptionInfo e
-              (if (:gherclj/table-problems (ex-data e))
+              (if (:gherclj/problems (ex-data e))
                 (do (binding [*out* *err*] (println (ex-message e))) 1)
                 (throw e))))))))))
 

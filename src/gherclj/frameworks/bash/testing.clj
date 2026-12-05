@@ -43,7 +43,7 @@
       (let [line (or line step-line)
             location (if line (str source ":" line) source)
             problem (str location ": a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper")]
-        (throw (ex-info problem {:gherclj/table-problems [problem]}))))))
+        (throw (ex-info problem {:gherclj/problems [problem]}))))))
 
 (defn bash-table
   "Render a step table as one $'...' argument: a line per row, the header

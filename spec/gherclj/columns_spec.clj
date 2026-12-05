@@ -63,9 +63,46 @@
       (should-throw IllegalArgumentException "column \"hp\": unknown option :float"
                     (columns/column "hp" "hit points" :float)))
 
-    (it "refuses :one-of without a list of values"
-      (should-throw IllegalArgumentException "column \"does\": :one-of takes a vector of strings"
-                    (columns/column "does" "what is done" :one-of "moves"))))
+    (it "refuses :one-of without a collection of strings"
+      (should-throw IllegalArgumentException "column \"does\": :one-of takes strings"
+                    (columns/column "does" "what is done" :one-of "moves"))
+      (should-throw IllegalArgumentException "column \"does\": :one-of takes strings"
+                    (columns/column "does" "what is done" :one-of [:moves]))
+      (should-throw IllegalArgumentException "column \"does\": :one-of takes strings"
+                    (columns/column "does" "what is done" :one-of {"moves" "attacks"}))
+      (should-throw IllegalArgumentException "column \"does\": :one-of takes strings"
+                    (columns/column "does" "what is done" :one-of)))
+
+    (it "refuses an empty :one-of"
+      (should-throw IllegalArgumentException "column \"does\": :one-of is empty"
+                    (columns/column "does" "what is done" :one-of []))
+      (should-throw IllegalArgumentException "column \"does\": :one-of is empty"
+                    (columns/column "does" "what is done" :one-of (filter #{"x"} ["moves"]))))
+
+    (it "refuses a :one-of value listed twice"
+      (should-throw IllegalArgumentException "column \"does\": :one-of lists \"moves\" twice"
+                    (columns/column "does" "what is done" :one-of ["moves" "attacks" "moves"])))
+
+    (it "takes :one-of as a list"
+      (should= ["moves" "attacks"]
+               (:values (columns/column "does" "what is done" :one-of '("moves" "attacks")))))
+
+    (it "takes :one-of as a set, sorted"
+      (should= ["attacks" "dodges" "moves"]
+               (:values (columns/column "does" "what is done" :one-of #{"moves" "dodges" "attacks"}))))
+
+    (it "takes :one-of as a computed seq"
+      (should= ["moves" "attacks" "dodges"]
+               (:values (columns/column "does" "what is done"
+                                        :one-of (distinct (concat ["moves" "attacks"] ["attacks" "dodges"]))))))
+
+    (it "refuses a column whose description is missing"
+      (should-throw IllegalArgumentException
+                    "column \"a\": the description is missing (it comes before the options)"
+                    (columns/column "a" :required))
+      (should-throw IllegalArgumentException
+                    "column \"a\": the description is missing (it comes before the options)"
+                    (columns/column "a"))))
 
   (context "flatten-columns"
 
@@ -135,6 +172,28 @@
                  :message "the table for \"{who} acts:\" has a header and no rows"}]
                (check (step-with 4 ["does" "to"] nil []))))
 
+    (it "reports a header given twice"
+      (should= [{:line 4 :at :header
+                 :message "column \"does\" is given twice for \"{who} acts:\""}]
+               (check (step-with 4 ["does" "does" "to"] [5] [["attacks" "moves" "Grik"]]))))
+
+    (it "reports an undeclared header given twice once as unknown and once as given twice"
+      (should= ["unknown column \"rolls\" for \"{who} acts:\""
+                "column \"rolls\" is given twice for \"{who} acts:\""]
+               (mapv :message (check (step-with 4 ["does" "rolls" "rolls"] [5] [["attacks" "1" "2"]])))))
+
+    (it "takes a whole number or one of its words in an int column with one-of"
+      (let [clock [(columns/column "turns" "turns left, or none" :int :one-of ["none"])]]
+        (should= [] (columns/check-table clock "the clock:"
+                                         (step-with 4 ["turns"] [5 6 7] [["3"] ["none"] ["-1"]])))))
+
+    (it "refuses anything else in an int column with one-of, saying what it takes"
+      (let [clock [(columns/column "turns" "turns left, or none" :int :one-of ["none" "all"])]]
+        (should= [{:line 5 :at :row
+                   :message "\"lots\" is not allowed in column \"turns\" for \"the clock:\""
+                   :detail "Allowed: a whole number, none, all"}]
+                 (columns/check-table clock "the clock:" (step-with 4 ["turns"] [5] [["lots"]])))))
+
     (it "accepts any table when nothing is declared"
       (should= [] (columns/check-table [] "the log:" (step-with 4 ["anything"] [5] [["goes"]]))))
 
@@ -181,7 +240,25 @@
 
     (it "names itself a row when it refuses an option"
       (should-throw IllegalArgumentException "row \"hp\": unknown option :float"
-                    (columns/row "hp" "hit points" :float))))
+                    (columns/row "hp" "hit points" :float)))
+
+    (it "refuses a row whose description is missing"
+      (should-throw IllegalArgumentException
+                    "row \"a\": the description is missing (it comes before the options)"
+                    (columns/row "a" :required))
+      (should-throw IllegalArgumentException
+                    "row \"a\": the description is missing (it comes before the options)"
+                    (columns/row "a")))
+
+    (it "checks :one-of as a column does"
+      (should-throw IllegalArgumentException "row \"telling\": :one-of takes strings"
+                    (columns/row "telling" "how it is told" :one-of "full"))
+      (should-throw IllegalArgumentException "row \"telling\": :one-of is empty"
+                    (columns/row "telling" "how it is told" :one-of #{}))
+      (should-throw IllegalArgumentException "row \"telling\": :one-of lists \"full\" twice"
+                    (columns/row "telling" "how it is told" :one-of '("full" "full")))
+      (should= ["balanced" "full"]
+               (:values (columns/row "telling" "how it is told" :one-of #{"full" "balanced"})))))
 
   (context "declarations"
 
@@ -200,17 +277,35 @@
     (it "flattens a shared group of rows"
       (should= ["heroes" "telling" "scenes"] (mapv :name (:rows (columns/declarations [game-rows])))))
 
-    (it "refuses columns and rows together"
-      (should-throw IllegalArgumentException "a step declares columns or rows, not both"
+    (it "refuses columns and rows together, naming the step"
+      (should-throw IllegalArgumentException
+                    "\"a game at the door:\" declares columns and rows; a step takes one or the other"
+                    (columns/declarations "a game at the door:"
+                                          [(columns/column "name" "who") (columns/row "scenes" "how long")]))
+      (should-throw IllegalArgumentException "a step declares columns and rows; a step takes one or the other"
                     (columns/declarations [(columns/column "name" "who") (columns/row "scenes" "how long")])))
 
     (it "refuses a doc-string alongside a table"
-      (should-throw IllegalArgumentException "a step declares rows or a doc-string, not both"
-                    (columns/declarations [(columns/row "scenes" "how long") (columns/doc-string "words")])))
+      (should-throw IllegalArgumentException
+                    "\"the door:\" declares rows and a doc-string; a step takes one or the other"
+                    (columns/declarations "the door:" [(columns/row "scenes" "how long") (columns/doc-string "words")]))
+      (should-throw IllegalArgumentException
+                    "\"the door:\" declares columns, rows and a doc-string; a step takes only one of them"
+                    (columns/declarations "the door:" [(columns/column "name" "who") (columns/row "scenes" "how long")
+                                                       (columns/doc-string "words")])))
 
     (it "refuses two doc-strings"
-      (should-throw IllegalArgumentException "a step declares one doc-string, not several"
-                    (columns/declarations [(columns/doc-string "a") (columns/doc-string "b")])))
+      (should-throw IllegalArgumentException "\"{who} says:\" declares a doc-string twice"
+                    (columns/declarations "{who} says:" [(columns/doc-string "a") (columns/doc-string "b")])))
+
+    (it "refuses a column declared twice, even through a shared group"
+      (should-throw IllegalArgumentException "\"{who} acts:\" declares column \"to\" twice"
+                    (columns/declarations "{who} acts:" [(columns/column "to" "a target")
+                                                         [(columns/column "does" "what") (columns/column "to" "again")]])))
+
+    (it "refuses a row declared twice"
+      (should-throw IllegalArgumentException "\"a game at the door:\" declares row \"heroes\" twice"
+                    (columns/declarations "a game at the door:" [game-rows (columns/row "heroes" "again")])))
 
     (it "refuses something that is not a declaration"
       (should-throw IllegalArgumentException "not a column, row or doc-string: \"hp\""
@@ -271,6 +366,15 @@
       (should= [{:line 5 :at :row
                  :message "\"many\" in row \"scenes\" is not a whole number for \"a game at the door:\""}]
                (check-game (row-step ["heroes" "Finn"] ["scenes" "many"]))))
+
+    (it "takes a whole number or one of its words in an int row with one-of"
+      (let [declaration (columns/declarations [(columns/row "scenes" "how long it runs" :int :one-of ["none"])])]
+        (should= [] (columns/check-step declaration "the door:" (row-step ["scenes" "4"])))
+        (should= [] (columns/check-step declaration "the door:" (row-step ["scenes" "none"])))
+        (should= [{:line 4 :at :row
+                   :message "\"many\" is not allowed in row \"scenes\" for \"the door:\""
+                   :detail "Allowed: a whole number, none"}]
+                 (columns/check-step declaration "the door:" (row-step ["scenes" "many"])))))
 
     (it "leaves an empty optional value alone"
       (should= [] (check-game (row-step ["heroes" "Finn"] ["scenes" ""]))))
@@ -333,6 +437,11 @@
       (should= "battle.feature:5: missing required column \"does\" for \"{who} acts:\""
                (columns/format-problem "battle.feature"
                                        {:line 5 :message "missing required column \"does\" for \"{who} acts:\""})))
+
+    (it "indents every line of a detail that runs over several"
+      (should= "a.feature:3: \"x\" matches more than one step:\n  x  (a.clj:1)\n  x  (b.clj:2)"
+               (columns/format-problem "a.feature" {:line 3 :message "\"x\" matches more than one step:"
+                                                    :detail "x  (a.clj:1)\nx  (b.clj:2)"})))
 
     (it "puts the detail on its own indented line"
       (should= "battle.feature:4: unknown column \"rolls\"\n  Declared columns: does, to"

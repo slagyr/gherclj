@@ -426,11 +426,15 @@
   "Split what follows a step's helper-ref into its docstring and what the
    step declares: {:doc :columns :rows :doc-string}. The docstring is
    optional: a first value that is not a string is a declaration (or a group
-   of them). Declaring columns and rows, or either with a doc-string, throws."
-  [docstring-or-column more]
-  (if (or (nil? docstring-or-column) (string? docstring-or-column))
-    (assoc (columns/declarations more) :doc docstring-or-column)
-    (assoc (columns/declarations (cons docstring-or-column more)) :doc nil)))
+   of them). Declaring columns and rows, either with a doc-string, or one
+   word twice, throws, naming the step's phrase (a template string or a
+   regex) when given."
+  ([docstring-or-column more] (step-declaration nil docstring-or-column more))
+  ([phrase docstring-or-column more]
+   (let [phrase (some-> phrase str)]
+     (if (or (nil? docstring-or-column) (string? docstring-or-column))
+       (assoc (columns/declarations phrase more) :doc docstring-or-column)
+       (assoc (columns/declarations phrase (cons docstring-or-column more)) :doc nil)))))
 
 (defmacro defstep*
   "Register a step. Body of the generated spec is a single helper invocation
@@ -438,7 +442,7 @@
    An optional docstring, then any column, row or doc-string declarations,
    may follow the helper-ref."
   [step-type template helper-ref docstring & columns]
-  `(let [declaration# (step-declaration ~docstring [~@columns])]
+  `(let [declaration# (step-declaration ~template ~docstring [~@columns])]
      (register-step!
        '~(ns-name *ns*) ~step-type '~helper-ref
        ~template

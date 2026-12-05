@@ -147,16 +147,18 @@
         (spit (io/file features-dir "party.feature") bad-party-content)
         (try
           (let [error (try (pipeline/run! {:features-dir features-dir
+                                           :root-path (System/getProperty "java.io.tmpdir")
                                            :output-dir output-dir
                                            :step-namespaces ['gherclj.pipeline-spec]
                                            :framework :clojure/speclj})
                            nil
                            (catch clojure.lang.ExceptionInfo e e))
-                problems ["party.feature:6: \"lots\" in column \"hp\" is not a whole number for \"the party:\""
-                          "party.feature:7: empty cell in required column \"name\" for \"the party:\""]]
+                problems ["gherclj-test-features/party.feature:6: \"lots\" in column \"hp\" is not a whole number for \"the party:\""
+                          "gherclj-test-features/party.feature:7: empty cell in required column \"name\" for \"the party:\""]]
             (should-not-be-nil error)
-            (should= problems (:gherclj/table-problems (ex-data error)))
-            (should (str/includes? (ex-message error) (str/join "\n" problems)))
+            (should= problems (:gherclj/problems (ex-data error)))
+            (should= (str (str/join "\n" problems) "\n\n2 problems; no specs were generated.")
+                     (ex-message error))
             (should-not (.exists (io/file output-dir "auth_spec.clj")))
             (should-not (.exists (io/file output-dir "party_spec.clj"))))
           (finally (cleanup features-dir output-dir)))))
@@ -863,4 +865,36 @@
             (should (str/includes? message "Ambiguous selector"))
             (should (str/includes? message "auth.feature"))
             (should (str/includes? message "Qualify with the root path")))
-          (finally (cleanup base-root module-root edn-dir output-dir)))))))
+          (finally (cleanup base-root module-root edn-dir output-dir))))))
+
+  (context "problem-source"
+
+    (it "names a feature relative to the working directory"
+      (should= "features/battle.feature"
+               (pipeline/problem-source {:features-dirs ["features"] :root-path "/work/game"} "battle.feature"))
+      (should= "features/sub/battle.feature"
+               (pipeline/problem-source {:features-dirs ["features"]} "sub/battle.feature")))
+
+    (it "names a feature under an absolute features directory inside the working directory relative to it"
+      (should= "spec/features/battle.feature"
+               (pipeline/problem-source {:features-dirs ["/work/game/spec/features"] :root-path "/work/game"}
+                                        "battle.feature")))
+
+    (it "keeps an absolute path for a feature outside the working directory"
+      (should= "/elsewhere/features/battle.feature"
+               (pipeline/problem-source {:features-dirs ["/elsewhere/features"] :root-path "/work/game"}
+                                        "battle.feature")))
+
+    (it "finds the features directory of a qualified source when there are several"
+      (should= "modules/door/features/battle.feature"
+               (pipeline/problem-source {:features-dirs ["features" "modules/door/features"] :root-path "/work/game"}
+                                        "modules/door/features/battle.feature"))
+      (should= "features/battle.feature"
+               (pipeline/problem-source {:features-dirs ["features" "modules/door/features"] :root-path "/work/game"}
+                                        "features/battle.feature")))
+
+    (it "summarizes one problem, or several"
+      (should= "a.feature:3: bad\n\n1 problem; no specs were generated."
+               (pipeline/problems-message ["a.feature:3: bad"]))
+      (should= "a.feature:3: bad\nb.feature:4: worse\n\n2 problems; no specs were generated."
+               (pipeline/problems-message ["a.feature:3: bad" "b.feature:4: worse"])))))

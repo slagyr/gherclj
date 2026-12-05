@@ -210,7 +210,9 @@
     (seq exclude-tags) (remove #(some (set exclude-tags) (:tags %)))
     (seq include-tags) (filter #(some (set include-tags) (:tags %)))))
 
-;; --- Table checks ---
+;; --- Generation problems ---
+;; Found before any spec is written: tables and doc-strings that do not fit
+;; what their step declares, and steps that match more than one definition.
 
 (defn- outline-location [{:keys [at line message] :as problem} example-line]
   (let [what (case at
@@ -218,26 +220,50 @@
                :header "table header"
                :table "table"
                :doc-string "doc-string"
-               "step")]
+               "step")
+        where (str " (" what " at line " line ")")]
     (assoc problem
            :line example-line
-           :message (str message " (" what " at line " line ")"))))
+           :message (if (str/ends-with? message ":")
+                      (str (subs message 0 (dec (count message))) where ":")
+                      (str message where)))))
+
+(defn- definition-phrase [{:keys [template regex]}]
+  (or template (str regex)))
+
+(defn- ambiguity-problem
+  "A step that matches more than one definition: its text, then each
+   definition with its source file and line, as `gherclj ambiguity` shows
+   them."
+  [{:keys [text line]} matches]
+  {:line line :at :step
+   :message (str "\"" text "\" matches more than one step:")
+   :detail (str/join "\n" (map (fn [{:keys [file] def-line :line :as step}]
+                                 (str (definition-phrase step) "  ("
+                                      (when file (.getName (java.io.File. ^String file))) ":" def-line ")"))
+                               matches))})
 
 (defn- step-problems [steps example-line node]
   (let [matches (vec (core/classify-all steps (:text node)))
-        {:keys [columns rows declared-doc-string template] :as step}
+        {:keys [columns rows declared-doc-string] :as step}
         (when (= 1 (count matches)) (first matches))]
-    (when (or (seq columns) (seq rows) declared-doc-string)
-      (cond->> (columns/check-step {:columns columns :rows rows :doc-string declared-doc-string}
-                                   (or template (str (:regex step)))
-                                   node)
-        example-line (map #(outline-location % example-line))))))
+    (cond->> (cond
+               (> (count matches) 1)
+               [(ambiguity-problem node matches)]
 
-(defn table-problems
-  "Check every table and doc-string given to a step that declares columns,
-   rows or a doc-string, in the scenarios the config selects. Returns
-   formatted problems, `source:line: message`, in feature order. Steps that
-   declare nothing, or match no single step, are not checked."
+               (or (seq columns) (seq rows) declared-doc-string)
+               (columns/check-step {:columns columns :rows rows :doc-string declared-doc-string}
+                                   (definition-phrase step)
+                                   node))
+      example-line (map #(outline-location % example-line)))))
+
+(defn generation-problems
+  "Check the scenarios the config selects for problems that stop
+   generation: a step that matches more than one definition, and a table or
+   doc-string given to a step that declares columns, rows or a doc-string
+   but does not fit. Returns formatted problems, `source:line: message`, in
+   feature order. Steps that declare nothing are not checked; a step that
+   matches nothing is left to generate as pending."
   [config {:keys [source scenarios background]}]
   (let [steps (config-steps config)
         selected (filter-scenarios config scenarios)

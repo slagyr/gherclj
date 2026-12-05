@@ -262,16 +262,46 @@
                      vec)))
       :else (assoc ir :scenarios []))))
 
-(defn- check-tables!
-  "Check every declared table step across the IRs before any spec is written.
+(defn- relative-to [root-path path]
+  (let [base (.toPath (.getAbsoluteFile (io/file (or root-path "."))))
+        target (.toPath (.getAbsoluteFile (io/file path)))]
+    (if (.startsWith (.normalize target) (.normalize base))
+      (normalize-path (str (.relativize (.normalize base) (.normalize target))))
+      (normalize-path path))))
+
+(defn problem-source
+  "A feature's path as a problem names it: relative to the working
+   directory (config :root-path), so an editor or terminal can open it.
+   The IR's :source is relative to its features directory."
+  [config source]
+  (let [root-entries (feature-root-entries config)
+        entry (if (= 1 (count root-entries))
+                (first root-entries)
+                (some #(when (str/starts-with? source (str (:root %) "/")) %) root-entries))
+        relative (if (and entry (> (count root-entries) 1))
+                   (subs source (inc (count (:root entry))))
+                   source)]
+    (if entry
+      (relative-to (:root-path config) (str (io/file (:path entry) relative)))
+      source)))
+
+(defn problems-message
+  "Every generation problem, then the count."
+  [problems]
+  (str (str/join "\n" problems) "\n\n"
+       (count problems) " problem" (when (> (count problems) 1) "s")
+       "; no specs were generated."))
+
+(defn- check-problems!
+  "Check every IR before any spec is written: tables and doc-strings against
+   their declarations, and steps that match more than one definition.
    Throws with every problem found, so one run reports them all."
   [config irs]
-  (let [problems (vec (mapcat #(gen/table-problems config %) irs))]
+  (let [problems (vec (mapcat #(gen/generation-problems
+                                 config (assoc % :source (problem-source config (:source %))))
+                              irs))]
     (when (seq problems)
-      (throw (ex-info (str (str/join "\n" problems) "\n\n"
-                           (count problems) " table problem" (when (> (count problems) 1) "s")
-                           "; no specs were generated.")
-                      {:gherclj/table-problems problems})))))
+      (throw (ex-info (problems-message problems) {:gherclj/problems problems})))))
 
 (defn parse!
   "Parse .feature files into .edn IR files.
@@ -319,7 +349,7 @@
                              (filter-ir-by-locations parsed-ir selected-scenarios)
                              parsed-ir)]))
                     edn-files)]
-      (check-tables! config (map second irs))
+      (check-problems! config (map second irs))
       (doseq [[f ir] irs]
         (emit-spec-for-ir! config ir (.getName f))))))
 
@@ -385,7 +415,7 @@
                          (filter-ir-by-locations parsed-ir selected-scenarios)
                          parsed-ir))
                      features)]
-       (check-tables! config irs)
+       (check-problems! config irs)
        (doseq [ir irs]
          (when ir-edn
            (let [edn-name (source->edn-filename (:source ir))
