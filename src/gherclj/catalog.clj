@@ -50,16 +50,22 @@
 (defn- style-doc [text color?]
   (if color? (ansi "3;33" text) text))
 
-(defn- render-columns [cols]
-  (when (seq cols)
-    (str "\n  columns"
-         (apply str (map #(str "\n    " %) (columns/column-lines cols))))))
+(defn- render-declared [heading declared]
+  (when (seq declared)
+    (str "\n  " heading
+         (apply str (map #(str "\n    " %) (columns/column-lines declared))))))
+
+(defn- render-doc-string [description]
+  (when description
+    (str "\n  doc-string  " description)))
 
 (defn- render-step [{:keys [doc] :as step} color?]
   (str (step-text step) "  " (style-location (str "(" (source-location step) ")") color?)
        (when doc
          (str "\n  " (style-doc doc color?)))
-       (render-columns (:columns step))))
+       (render-declared "columns" (:columns step))
+       (render-declared "rows" (:rows step))
+       (render-doc-string (:declared-doc-string step))))
 
 (defn- type-filter [{:keys [given then] when-flag :when}]
   (let [selected (cond-> #{}
@@ -71,9 +77,11 @@
 (defn- matches-keyword? [{:keys [doc] :as step} keyword]
   (let [needle (str/lower-case keyword)
         haystacks [(some-> step step-text str/lower-case)
-                   (some-> doc str/lower-case)]]
+                   (some-> doc str/lower-case)
+                   (some-> (:declared-doc-string step) str/lower-case)]]
     (or (some #(and % (str/includes? % needle)) haystacks)
-        (columns/mentions? (:columns step) keyword))))
+        (columns/mentions? (:columns step) keyword)
+        (columns/mentions? (:rows step) keyword))))
 
 (defn filter-steps [steps {:keys [keyword types]}]
   (->> steps
@@ -97,7 +105,9 @@
    :line line
    :doc doc
    :bindings (mapv #(select-keys % [:name :type]) (or bindings []))
-   :columns (columns/data (:columns step))})
+   :columns (columns/data (:columns step))
+   :rows (columns/data (:rows step))
+   :doc-string (:declared-doc-string step)})
 
 (defn build-data [steps {:keys [keyword] :as config}]
   {:gherclj-version version

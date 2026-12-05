@@ -32,7 +32,7 @@
 (defn- basename [path]
   (.getName (io/file path)))
 
-(defn- entry-with-values [{:keys [type helper-ref ns file line doc bindings args columns] :as step}]
+(defn- entry-with-values [{:keys [type helper-ref ns file line doc bindings args columns rows declared-doc-string] :as step}]
   {:type type
    :phrase (step-phrase step)
    :regex (not (contains? step :template))
@@ -45,7 +45,9 @@
                      {:name name :type type :value value})
                    (or bindings [])
                    (or args []))
-   :columns (columns/data columns)})
+   :columns (columns/data columns)
+   :rows (columns/data rows)
+   :doc-string declared-doc-string})
 
 (defn analyze [steps phrase]
   (let [normalized (parse-phrase phrase)
@@ -105,11 +107,11 @@
                 "(" file ":" line ")"))
          matches)))
 
-(defn- render-columns [cols]
-  (when (seq cols)
-    (cons "Columns:" (map #(str "  " %) (columns/column-lines cols)))))
+(defn- render-declared [heading declared]
+  (when (seq declared)
+    (cons heading (map #(str "  " %) (columns/column-lines declared)))))
 
-(defn- render-single-match [{:keys [type phrase file line helper-ref doc bindings columns]}]
+(defn- render-single-match [{:keys [type phrase file line helper-ref doc bindings columns rows doc-string]}]
   (concat ["Matched step:"
            (str "Type:    " (type-label type))
            (str "Pattern: " phrase)
@@ -118,7 +120,10 @@
           (when doc
             [(str "Doc:     " doc)])
           (render-bindings bindings)
-          (render-columns columns)))
+          (render-declared "Columns:" columns)
+          (render-declared "Rows:" rows)
+          (when doc-string
+            [(str "Doc-string: " doc-string)])))
 
 (defn render [{:keys [phrase match-status matches]}]
   (let [header (str "Phrase: " phrase)]
