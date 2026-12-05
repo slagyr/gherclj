@@ -176,7 +176,10 @@ When Finn acts:
 
 - `:required` — the column must be present and none of its cells empty.
 - `:int` — a non-empty cell must be a whole number. Cells are checked, never coerced: helpers still receive strings, in every framework.
-- `:one-of [...]` — a non-empty cell must be one of the listed values.
+- `:one-of [...]` — a non-empty cell must be one of the listed values. Any collection of strings will do: a vector, a list, a set (shown sorted) or a computed seq. A value listed twice is an error, so a combined list needs `distinct`: `:one-of (distinct (concat moves attacks))`.
+- `:int` with `:one-of` — a non-empty cell must be a whole number or one of the listed words: `(column "turns" "turns left, or none" :int :one-of ["none"])` takes `3` and `none`, and refuses `lots` with `Allowed: a whole number, none`.
+
+A mistake in a declaration throws when the step namespace loads, before any feature is read: a missing description (`column "a": the description is missing (it comes before the options)`), an unknown option, a `:one-of` that is not a collection of strings, is empty or lists a value twice, the same column declared twice in one step (`"{who} acts:" declares column "to" twice`), or columns and rows in one step.
 
 `column` returns plain data, and a step accepts lists of columns too, so words shared by several steps are an ordinary `def`:
 
@@ -194,18 +197,18 @@ When Finn acts:
   (column "kind" "what sort of monster"))
 ```
 
-gherclj checks every table given to a declared step when it generates specs, before any spec is written or run. It reports every problem in the run with its feature file and line, then exits non-zero:
+gherclj checks every table given to a declared step when it generates specs, before any spec is written or run. It reports every problem in the run with its feature file and line, relative to the working directory so an editor or terminal can open it, then exits non-zero:
 
 ```
-battle.feature:5: "casts" is not allowed in column "does" for "{who} acts:"
+features/battle.feature:5: "casts" is not allowed in column "does" for "{who} acts:"
   Allowed: moves, attacks, dodges
-battle.feature:8: unknown column "rolls" for "{who} acts:"
+features/battle.feature:8: unknown column "rolls" for "{who} acts:"
   Declared columns: does, to, roll
 
-2 table problems; no specs were generated.
+2 problems; no specs were generated.
 ```
 
-The checks: a column the step does not declare, a missing `:required` column or an empty cell in one, a cell outside `:one-of` or not a whole number where `:int`, a table with a header and no rows, and a declared step given no table at all. A Scenario Outline is checked after its placeholders are filled in, and the message names the Examples row and the table row. A step that declares no columns is not checked and behaves exactly as before, so adoption is step by step.
+The checks: a column the step does not declare, a column given twice in the header, a missing `:required` column or an empty cell in one, a cell outside `:one-of` or not a whole number where `:int`, a table with a header and no rows, and a declared step given no table at all. A Scenario Outline is checked after its placeholders are filled in, and the message names the Examples row and the table row. A step that declares no columns is not checked and behaves exactly as before, so adoption is step by step.
 
 #### Declaring a table's rows
 
@@ -229,9 +232,9 @@ Given a game at the door:
 The helper receives a map of word to value (see [What a table helper receives](#what-a-table-helper-receives)), values as strings. Order is not promised: a step that cares about order uses columns. Each line must be one declared word and exactly one value, and a word may appear only once; `:required`, `:int` and `:one-of` are checked as for columns. A step declares columns or rows, never both: declaring both throws when the namespace loads.
 
 ```
-door.feature:5: unknown row "turns" for "a game at the door:"
+features/door.feature:5: unknown row "turns" for "a game at the door:"
   Declared rows: heroes, telling, scenes
-door.feature:6: row "heroes" is given twice for "a game at the door:" (first at line 4)
+features/door.feature:6: row "heroes" is given twice for "a game at the door:" (first at line 4)
 ```
 
 A Scenario Outline's row table is checked after substitution, words included, so `| <setting> | 3 |` passes or fails per Examples row.
@@ -590,9 +593,24 @@ When:
   {who} acts:  (battle_steps.clj:12)
     What a hero does on their turn, one row per thing done.
     columns
-      does *  what is done          moves | attacks | dodges
+      does *  what is done
+              moves | attacks | dodges
       to      a target or a square
-      roll    the die to load       whole number
+      roll    the die to load
+              whole number
+```
+
+The allowed values (or `whole number`) go on a line of their own under the description. Descriptions and value lists wrap at 80 characters, continuing where the description starts; a value list breaks after a ` |`:
+
+```
+Given:
+  the weather:  (weather_steps.clj:9)
+    What the sky is doing.
+    columns
+      sky  what the sky looks like from the door, which the narrator mentions when
+           a scene opens outdoors
+           clear | cloudy | overcast | drizzle | rain | downpour | storm | fog |
+           mist | snow | sleet | hail | wind
 ```
 
 A step that declares rows lists them under `rows`, and a step that declares a doc-string shows its description:
@@ -603,8 +621,10 @@ Given:
     The game the scenario plays.
     rows
       heroes *  who is at the door
-      telling   how it is told      full | streamlined | balanced
-      scenes    how long it runs    whole number
+      telling   how it is told
+                full | streamlined | balanced
+      scenes    how long it runs
+                whole number
 
 When:
   {who} says:  (door_steps.clj:14)
@@ -618,7 +638,7 @@ When:
 gherclj -s myapp.features.steps.* steps --given --when   # Given + When only
 ```
 
-**Keyword filter** — pass a word as a positional argument to narrow results by phrase, docstring, declared column or row (name, description or allowed value) or doc-string description:
+**Keyword filter** — pass a word as a positional argument to narrow results by phrase, docstring, or the name of a declared column or row. Column and row descriptions, allowed values and doc-string descriptions are not searched, so a common word does not match every table step:
 
 ```bash
 gherclj -s myapp.features.steps.* steps crew   # only steps mentioning "crew"
@@ -720,7 +740,15 @@ gherclj -f features -s myapp.features.steps.* unused --json -t ~slow
 
 ## Ambiguity Detection
 
-`gherclj ambiguity` walks your feature files and reports any step phrase that matches more than one registered step — the same detection as the runtime ambiguous-match error, but as a structured pre-flight report. Useful before running the full pipeline.
+`gherclj ambiguity` walks your feature files and reports any step phrase that matches more than one registered step, as a structured pre-flight report. The pipeline makes the same check when it generates specs: an ambiguous step in the scenarios being run is reported with the table problems, and no spec is generated:
+
+```
+features/auth.feature:3: "a user "alice"" matches more than one step:
+  a user {name:string}  (auth_steps.clj:4)
+  a user {handle:string}  (auth_steps.clj:8)
+
+1 problem; no specs were generated.
+```
 
 ```bash
 gherclj -f features -s myapp.features.steps.* ambiguity

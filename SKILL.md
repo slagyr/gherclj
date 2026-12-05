@@ -287,17 +287,26 @@ headers in the helper:
   `:required`, `:int`, `:one-of [...]`. Nothing else: anything cleverer
   stays in the helper.
 - `:int` is checked, never coerced. The helper still receives strings.
+- `:one-of` takes any collection of strings (a set shows sorted); a value
+  listed twice throws, so combine lists with `distinct`. `:int` with
+  `:one-of` means a whole number or one of those words (`:int :one-of
+  ["none"]` for "a number or none").
+- Declaration mistakes (a missing description, an empty or non-string
+  `:one-of`, a column declared twice) throw when the namespace loads.
 - Words shared by several steps go in an ordinary `def` holding a vector
   of columns; pass the var where a column would go.
 - gherclj checks every table given to a declared step at generation time
-  and fails the run with `file:line` for each problem: unknown column,
-  missing required column or empty required cell, a value outside
-  `:one-of`, a non-number in an `:int` column, a header with no rows, or
-  no table at all. Don't re-check headers in the helper.
+  and fails the run with `file:line` for each problem: unknown column, a
+  column given twice, missing required column or empty required cell, a
+  value outside `:one-of`, a non-number in an `:int` column, a header with
+  no rows, or no table at all. Don't re-check headers in the helper. A
+  step that matches more than one definition fails the run the same way.
 - Columns whose header starts with `#` are comments for the reader;
   gherclj drops them before any helper sees the table.
 - `gherclj steps`, `--edn`/`--json` and `gherclj match` show the
-  declared columns; `gherclj steps <word>` finds steps by column name.
+  declared columns, values on their own line; `gherclj steps <word>`
+  finds steps by phrase, docstring or column name (not by descriptions or
+  values).
 
 A table whose words run down the side (a word and its value on each line,
 no header) declares one `row` per word instead, with the same options. The
