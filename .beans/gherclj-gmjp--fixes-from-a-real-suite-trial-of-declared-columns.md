@@ -4,10 +4,8 @@ title: Fixes from a real-suite trial of declared columns, before 1.7.0
 status: completed
 type: bug
 priority: high
-tags:
-    - unverified
 created_at: 2026-12-05T03:26:44Z
-updated_at: 2026-12-05T03:49:17Z
+updated_at: 2026-12-05T03:56:19Z
 ---
 
 ## Problem
