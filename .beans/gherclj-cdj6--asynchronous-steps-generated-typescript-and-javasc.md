@@ -1,10 +1,11 @@
 ---
 # gherclj-cdj6
 title: 'Asynchronous steps: generated TypeScript and JavaScript specs await each step'
-status: draft
+status: in-progress
 type: feature
+priority: normal
 created_at: 2026-12-05T02:26:25Z
-updated_at: 2026-12-05T02:26:25Z
+updated_at: 2026-12-05T02:49:56Z
 ---
 
 ## Problem
@@ -57,7 +58,9 @@ Applies to `typescript/node-test`, `javascript/*`, and any other framework whose
 6. **Typed targets.** For TypeScript, a helper typed `void` and one typed `Promise<void>` both type-check under `await`; a lint rule against awaiting non-promises (`@typescript-eslint/await-thenable`) would complain about generated code. Generated specs are normally outside lint; say so in the docs.
 7. **Other frameworks.** Which get this in the first change, and which need their runner's async support spelled out (pytest needs a plugin; Go and Bash have no such gap).
 
-## Decisions (proposed, awaiting Micah)
+## Decisions (settled 2026-12-05, Micah)
+
+Micah accepted decisions 1 to 7 as proposed. For 4 he chose `ghercljStep` over a bare `await`. He added 8 and 9.
 
 Checked against node v24.14.1, node:test, tsx 4 and TypeScript 5 (`tsc --strict`). Scratch experiments, not committed.
 
@@ -75,7 +78,7 @@ Checked against node v24.14.1, node:test, tsx 4 and TypeScript 5 (`tsc --strict`
    - **A promise rejected from a timer or callback** (where database drivers and HTTP clients create their errors): the stack holds only timer frames. The report names the test and the line where it starts, with nothing about the step. **Lost.**
    - **A rejection with a value that is not an Error**: the report shows only the value. **Lost.**
 
-   Proposal: each generated spec file defines `ghercljStep(label, location, call)` once. It awaits the call; on a throw or rejection it throws `new Error('<Given …>\n  at <feature>:<line>', { cause })`. In a real run all four cases then report the step text and feature line first, with the original error, its stack or assertion diff, as `[cause]`. This is the same prefix Clojure's `g/with-step*` puts on a message. The provenance comments stay. The alternative is a bare `await` and a docs note about the gap.
+   Settled: each generated spec file defines `ghercljStep(label, location, call)` once. It awaits the call; on a throw or rejection it throws `new Error('<Given …>\n  at <feature>:<line>', { cause })`. In a real run all four cases then report the step text and feature line first, with the original error, its stack or assertion diff, as `[cause]`. This is the same prefix Clojure's `g/with-step*` puts on a message. The provenance comments stay. (The rejected alternative was a bare `await` plus a docs note about the gap.)
 
 5. **Every call gherclj generates.** Scenario steps, feature and Rule Background steps, and expanded Scenario Outline steps all go through `render-step`, so all are awaited and wrapped. gherclj emits no lifecycle hooks for JS/TS (they are Clojure-only). Author strings are untouched: TS `file-setup!` and `describe-setup!`, and JS `scenario-setup!`. The JS lines sit inside the test body, which is now async, so an author may write `await` in them. Pending scenarios (`{ skip: … }, () => {}`) are unchanged.
 
@@ -87,29 +90,37 @@ Checked against node v24.14.1, node:test, tsx 4 and TypeScript 5 (`tsc --strict`
    - **Rust**: the framework compiles with bare `rustc --test`, with no crates and so no tokio. An async step needs an executor. The largest of the three.
    - Java, Go, Bash and Ruby have no gap worth a bean now.
 
+8. **Run scenarios are tagged `@slow`.** The scenarios that start node or tsx are tagged `@slow`. `bb features` and `clj -M:features` skip `@slow`, the way `bb spec` skips `:slow` specs. `bb features-slow` (and a clj equivalent) run them. `bb test` and `bb test-all` still run every `@slow` scenario under bb and clj, after the in-process feature runs, mirroring the slow specs. `features/pipeline/pipeline.feature`, already tagged `@slow` at feature level, moves out of the everyday run in the same way.
+
+9. **TypeScript is trimmed to two run scenarios:** promise order and delayed rejection. All five JavaScript run scenarios and both generated-shape scenarios stay: 9 scenarios in all.
+
 ## Acceptance
 
-Feature: `features/async_steps.feature` (`@wip` until implemented). Each scenario runs on its own:
+Feature: `features/async_steps.feature`. Each scenario runs on its own:
 
-- `bb gherclj features/async_steps.feature:96`: a generated JavaScript scenario awaits each step through ghercljStep (full generated file)
-- `bb gherclj features/async_steps.feature:130`: a generated TypeScript scenario awaits each step through ghercljStep (full generated file)
-- `bb gherclj features/async_steps.feature:173`: a JS step that returns a promise finishes before the next step starts (real node run)
-- `bb gherclj features/async_steps.feature:190`: a synchronous JS helper runs as before (real node run)
-- `bb gherclj features/async_steps.feature:202`: a JS promise that rejects after a delay fails the scenario at that step, with step text and feature line, and later steps don't run (real node run)
-- `bb gherclj features/async_steps.feature:219`: JS Background and Scenario Outline steps are awaited too (real node run)
-- `bb gherclj features/async_steps.feature:241`: a JS step that never settles fails by `--test-timeout`, naming the scenario (real node run)
-- `bb gherclj features/async_steps.feature:256`: the same ordering check for TypeScript (real tsx run)
-- `bb gherclj features/async_steps.feature:273`: a synchronous TypeScript helper typed `void` runs as before (real tsx run)
-- `bb gherclj features/async_steps.feature:285`: a TypeScript delayed rejection fails at that step with step text and feature line (real tsx run)
-- `bb gherclj features/async_steps.feature:302`: TypeScript Background and Scenario Outline steps are awaited too (real tsx run)
-- `bb gherclj features/async_steps.feature:324`: a TypeScript step that never settles fails by `--test-timeout`, naming the scenario (real tsx run)
+- `bb gherclj features/async_steps.feature:98`: a generated JavaScript scenario awaits each step through ghercljStep (full generated file)
+- `bb gherclj features/async_steps.feature:132`: a generated TypeScript scenario awaits each step through ghercljStep (full generated file)
+- `bb gherclj features/async_steps.feature:176`: `@slow` a JS step that returns a promise finishes before the next step starts (real node run)
+- `bb gherclj features/async_steps.feature:194`: `@slow` a synchronous JS helper runs as before (real node run)
+- `bb gherclj features/async_steps.feature:207`: `@slow` a JS promise that rejects after a delay fails the scenario at that step, with step text and feature line, and later steps don't run (real node run)
+- `bb gherclj features/async_steps.feature:225`: `@slow` JS Background and Scenario Outline steps are awaited too (real node run)
+- `bb gherclj features/async_steps.feature:248`: `@slow` a JS step that never settles fails by `--test-timeout`, naming the scenario (real node run)
+- `bb gherclj features/async_steps.feature:264`: `@slow` the same ordering check for TypeScript (real tsx run)
+- `bb gherclj features/async_steps.feature:282`: `@slow` a TypeScript delayed rejection fails at that step with step text and feature line (real tsx run)
 
 Also:
 - Unit specs for both generators (preamble emits `ghercljStep`; `render-step` emits the awaited, wrapped call with label and `feature:line`; `wrap-scenario` emits `async () =>`).
-- The golden scenarios in `features/generation/typescript_generation.feature` and `javascript_generation.feature` change to the new shape. That is an authorized edit, as gherclj-98k5 did for comments.
+- `bb features` skips `@slow`; `bb features-slow` and `clj -M:features-slow` run only `@slow`; `bb test` and `bb test-all` run both.
 - `bb spec`, `bb features` and `bb test-all` green. README (supported frameworks, framework passthrough) and SKILL.md document asynchronous steps, the timeout passthrough, and that generated specs sit outside lint.
 
-Implementation notes for phase 2:
+## Exceptions
+
+Authorized edits to expected generated output, limited to the call lines and the `async`/`ghercljStep` changes (each step call becomes `await ghercljStep('<step label>', '<feature>[:line]', () => <call>)`, each `test(…, () => {` becomes `test(…, async () => {`, and the `ghercljStep` definition is added after the imports):
+- `features/generation/javascript_generation.feature`
+- `features/generation/typescript_generation.feature`
+- Any other feature or spec whose golden output holds a generated JS/TS test body, under the same limit.
+
+Implementation notes:
 - New step `the file {path:string} contains:` writes under the sandbox root.
 - New fixture namespaces `gherclj.sample.async-javascript-steps` (`helper! "lib/door.js"`) and `gherclj.sample.async-typescript-steps` (`helper! "lib/door"`).
 - `running gherclj with` captures the runner's own output. Today `fw/run-process!` inherits the JVM's stdio, so node's report never reaches `:cli-output`. The step redefines it to capture output.

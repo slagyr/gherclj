@@ -18,7 +18,9 @@ Feature: Asynchronous steps
   has none by default; pass one after --, for example
   -- --test-timeout=5000. The report names the scenario that timed out.
 
-  The run scenarios use the fixture namespaces
+  The run scenarios start node (or tsx), so they are tagged @slow:
+  `bb features` skips them, `bb features-slow` and `bb test-all` run
+  them. They use the fixture namespaces
   gherclj.sample.async-javascript-steps (helper lib/door.js) and
   gherclj.sample.async-typescript-steps (helper lib/door.ts). Both route
   the same five steps: "the door opens slowly" to door.open-slowly,
@@ -170,6 +172,7 @@ Feature: Asynchronous steps
 
   # --- Running JavaScript specs ---
 
+  @slow
   Scenario: A step that returns a promise finishes before the next step starts
     Given the feature "door.feature" contains:
       """
@@ -187,6 +190,7 @@ Feature: Asynchronous steps
     And the output should contain "✔ Opening, then closing"
     And the exit code should be zero
 
+  @slow
   Scenario: A synchronous helper runs as before
     Given the feature "door.feature" contains:
       """
@@ -199,6 +203,7 @@ Feature: Asynchronous steps
     Then the output should contain "✔ Closing"
     And the exit code should be zero
 
+  @slow
   Scenario: A promise that rejects after a delay fails the scenario at that step
     Given the feature "door.feature" contains:
       """
@@ -216,6 +221,7 @@ Feature: Asynchronous steps
     And the output should not contain "expected the log to be"
     And the exit code should be non-zero
 
+  @slow
   Scenario: Background steps and Scenario Outline steps are awaited too
     Given the feature "door.feature" contains:
       """
@@ -238,6 +244,7 @@ Feature: Asynchronous steps
     And the output should contain "✔ Closing after opening"
     And the exit code should be zero
 
+  @slow
   Scenario: A step that never settles fails by the runner's timeout, naming the scenario
     Given the feature "door.feature" contains:
       """
@@ -253,6 +260,7 @@ Feature: Asynchronous steps
 
   # --- Running TypeScript specs ---
 
+  @slow
   Scenario: A TypeScript step that returns a promise finishes before the next step starts
     Given the feature "door.feature" contains:
       """
@@ -270,18 +278,7 @@ Feature: Asynchronous steps
     And the output should contain "✔ Opening, then closing"
     And the exit code should be zero
 
-  Scenario: A synchronous TypeScript helper typed void runs as before
-    Given the feature "door.feature" contains:
-      """
-      Feature: Door
-        Scenario: Closing
-          When the door closes
-          Then the door log should be "closed"
-      """
-    When running gherclj with "-s gherclj.sample.async-typescript-steps -F typescript/node-test"
-    Then the output should contain "✔ Closing"
-    And the exit code should be zero
-
+  @slow
   Scenario: A TypeScript promise that rejects after a delay fails the scenario at that step
     Given the feature "door.feature" contains:
       """
@@ -297,39 +294,4 @@ Feature: Asynchronous steps
       | at door.feature:3                |
       | the door jammed                  |
     And the output should not contain "expected the log to be"
-    And the exit code should be non-zero
-
-  Scenario: TypeScript Background steps and Scenario Outline steps are awaited too
-    Given the feature "door.feature" contains:
-      """
-      Feature: Door
-        Background:
-          Given the door opens slowly
-
-        Scenario Outline: Closing after opening
-          When the door closes
-          Then the door log should be "<log>"
-
-          Examples:
-            | log           |
-            | opened,closed |
-      """
-    When running gherclj with "-s gherclj.sample.async-typescript-steps -F typescript/node-test"
-    Then "target/gherclj/generated/door_test.ts" should exist and:
-      | check    | value                                                                                       |
-      | contains | await ghercljStep('Given the door opens slowly', 'door.feature:3', () => door.openSlowly()) |
-    And the output should contain "✔ Closing after opening"
-    And the exit code should be zero
-
-  Scenario: A TypeScript step that never settles fails by the runner's timeout, naming the scenario
-    Given the feature "door.feature" contains:
-      """
-      Feature: Door
-        Scenario: Stuck
-          When the door never settles
-      """
-    When running gherclj with "-s gherclj.sample.async-typescript-steps -F typescript/node-test -- --test-timeout=500"
-    Then the output should contain lines:
-      | ✖ Stuck                    |
-      | test timed out after 500ms |
     And the exit code should be non-zero
