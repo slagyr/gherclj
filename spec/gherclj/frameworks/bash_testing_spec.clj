@@ -108,6 +108,42 @@
         (should= ["party.feature:4: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper"]
                  (:gherclj/table-problems (ex-data e))))))
 
+  (context "render-step with a row table"
+
+    (it "passes one argument, a line per word with the value after \\x1f"
+      (should= "door $'heroes\\x1fFinn, Sola\\nsays\\x1fsay \"hi\"'"
+               (fw/render-step {:framework :bash/testing}
+                               {:name "door" :args []
+                                :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\""]]}
+                                :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\""]]})))
+
+    (it "escapes backslashes and single quotes inside $'...'"
+      (should= "door $'path\\x1fC:\\\\door\\nsays\\x1fFinn\\'s'"
+               (fw/render-step {:framework :bash/testing}
+                               {:name "door" :args []
+                                :table {:headers ["path" "C:\\door"] :rows [["says" "Finn's"]]}
+                                :row-table [["path" "C:\\door"] ["says" "Finn's"]]})))
+
+    (it "refuses a value holding the unit separator, naming its feature line"
+      (let [e (try (bash/generate-step-call
+                     {:name "door" :args [] :line 3
+                      :table {:headers ["heroes" "Finn"] :rows [["says" "a\u001fb"]] :header-line 4 :row-lines [5]}
+                      :row-table [["heroes" "Finn"] ["says" "a\u001fb"]]}
+                     "door.feature")
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (should= "door.feature:5: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper" (ex-message e))))
+
+    (it "refuses a word holding the unit separator, naming its feature line"
+      (let [e (try (bash/generate-step-call
+                     {:name "door" :args [] :line 3
+                      :table {:headers ["he\u001froes" "Finn"] :rows [] :header-line 4 :row-lines []}
+                      :row-table [["he\u001froes" "Finn"]]}
+                     "door.feature")
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (should= "door.feature:4: a table cell holds \\x1f (the unit separator), which Bash cannot pass to a helper" (ex-message e)))))
+
   (context "wrap-scenario"
 
     (it "wraps setup and step calls in a scenario function"

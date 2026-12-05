@@ -30,9 +30,9 @@
 (defn- python-method [name]
   (str/replace name #"-" "_"))
 
-(defn generate-step-call [{:keys [name args table doc-string]}]
+(defn generate-step-call [{:keys [name args table doc-string] :as step}]
   (let [all-args (cond-> (vec args)
-                   table (conj table)
+                   table (conj (fw/table-arg step))
                    doc-string (conj doc-string))
         args-str (str/join ", " (map python-literal all-args))]
     (str (python-method name) "(" args-str ")")))

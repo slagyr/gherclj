@@ -22,6 +22,15 @@
   (let [row (fn [cells] (str "new[] { " (str/join ", " (map csharp-string cells)) " }"))]
     (str "new[] { " (str/join ", " (map row (cons headers rows))) " }")))
 
+(defn csharp-row-table
+  "Render a row table's [word value] pairs as a C# Dictionary<string, string>."
+  [row-table]
+  (str "new Dictionary<string, string> { "
+       (str/join ", " (map (fn [[word value]]
+                             (str "[" (csharp-string word) "] = " (csharp-string value)))
+                           row-table))
+       " }"))
+
 (defn csharp-literal
   "Coerce a Clojure value into a C# literal. A map is a step table."
   [value]
@@ -61,12 +70,11 @@
                                    (upper-first %))
                                 (rest segments)))))))
 
-(defn generate-step-call [{:keys [name args table doc-string]}]
-  (let [all-args (cond-> (vec args)
-                   table (conj table)
-                   doc-string (conj doc-string))
-        args-str (str/join ", " (map csharp-literal all-args))]
-    (str (csharp-method name) "(" args-str ");")))
+(defn generate-step-call [{:keys [name args table row-table doc-string]}]
+  (let [all-args (cond-> (mapv csharp-literal args)
+                   table (conj (if row-table (csharp-row-table row-table) (csharp-table table)))
+                   doc-string (conj (csharp-literal doc-string)))]
+    (str (csharp-method name) "(" (str/join ", " all-args) ");")))
 
 (defmethod fw/render-step :csharp/xunit [_config step]
   (generate-step-call step))
@@ -101,11 +109,12 @@
       pascal))
 
 (defmethod fw/generate-preamble :csharp/xunit
-  [_config source used-nses]
+  [config source used-nses]
   (let [helper-imports (->> used-nses
                             (mapcat core/helper-imports-in-ns)
-                            distinct
+                            (concat (when (:_row-tables? config) ["System.Collections.Generic"]))
                             (map using-line)
+                            distinct
                             sort)]
     (str (str/join "\n" (concat [(str "// generated from " source)]
                                    helper-imports

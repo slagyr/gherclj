@@ -14,6 +14,16 @@
                (fw/render-step {:framework :python/pytest}
                                {:name "say" :args ["C:\\door" "Finn's" "one\ntwo"]}))))
 
+  (context "render-step with a row table"
+
+    (it "passes the words and values as a dict, escaping quotes and backslashes, no line keys"
+      (should= "door({'heroes': 'Finn, Sola', 'says': 'say \"hi\" at C:\\\\door', 'it': 'Finn\\'s'})"
+               (fw/render-step {:framework :python/pytest}
+                               {:name "door" :args []
+                                :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"] ["it" "Finn's"]]
+                                        :header-line 4 :row-lines [5 6]}
+                                :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"] ["it" "Finn's"]]}))))
+
   (context "render-step with a table"
 
     (it "passes the table as a headers-and-rows map, as before"

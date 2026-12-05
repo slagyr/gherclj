@@ -29,6 +29,13 @@
   (let [row (fn [cells] (str "{" (str/join ", " (map go-string cells)) "}"))]
     (str "[][]string{" (str/join ", " (map row (cons headers rows))) "}")))
 
+(defn go-row-table
+  "Render a row table's [word value] pairs as a Go map[string]string literal."
+  [row-table]
+  (str "map[string]string{"
+       (str/join ", " (map (fn [[word value]] (str (go-string word) ": " (go-string value))) row-table))
+       "}"))
+
 (defn go-literal
   "Coerce a Clojure value into a Go literal. A map is a step table."
   [value]
@@ -77,12 +84,11 @@
   "Generate a Go function/method call from a classified step. Go requires
    parentheses even on no-arg calls (otherwise the expression is a function
    value, not an invocation)."
-  [{:keys [name args table doc-string]}]
-  (let [all-args (cond-> (vec args)
-                   table      (conj table)
-                   doc-string (conj doc-string))
-        args-str (str/join ", " (map go-literal all-args))]
-    (str (go-method name) "(" args-str ")")))
+  [{:keys [name args table row-table doc-string]}]
+  (let [all-args (cond-> (mapv go-literal args)
+                   table      (conj (if row-table (go-row-table row-table) (go-table table)))
+                   doc-string (conj (go-literal doc-string)))]
+    (str (go-method name) "(" (str/join ", " all-args) ")")))
 
 ;; --- Framework multimethods ---
 
