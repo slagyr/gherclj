@@ -160,40 +160,73 @@
         columns))
 
 (defn mentions?
-  "True when keyword appears (case-insensitively) in a column's name,
-   description or allowed values."
+  "True when keyword appears (case-insensitively) in a declared word's name.
+   Descriptions and allowed values are not searched: common words there
+   would match far too many steps."
   [columns keyword]
   (let [needle (str/lower-case keyword)]
-    (boolean
-      (some (fn [{:keys [name description values]}]
-              (some #(str/includes? (str/lower-case %) needle)
-                    (concat [name (or description "")] values)))
-            columns))))
+    (boolean (some #(str/includes? (str/lower-case (:name %)) needle) columns))))
 
-(defn- pad [s width]
-  (apply str s (repeat (- width (count s)) " ")))
+(def line-width
+  "The width the catalog wraps descriptions and value lists to."
+  80)
+
+(defn- spaces [n]
+  (apply str (repeat n " ")))
+
+(defn wrap-words
+  "Words joined by single spaces into lines no wider than width. A word
+   wider than width gets a line of its own rather than being broken."
+  [words width]
+  (reduce (fn [lines w]
+            (let [line (peek lines)]
+              (if (and line (<= (+ (count line) 1 (count w)) width))
+                (conj (pop lines) (str line " " w))
+                (conj lines w))))
+          []
+          words))
+
+(defn wrap-text
+  "Text as lines no wider than width, broken between words."
+  [text width]
+  (wrap-words (remove str/blank? (str/split (str/trim (str text)) #"\s+")) width))
 
 (defn- label [{:keys [name required]}]
   (if required (str name " *") name))
 
-(defn- allowed [{:keys [type values]}]
-  (str/join "  " (cond-> []
-                   (seq values) (conj (str/join " | " values))
-                   (= :int type) (conj "whole number"))))
+(defn- allowed
+  "What a word's cells may hold: `whole number` for an int word, then its
+   :one-of values."
+  [{:keys [type values]}]
+  (cond-> []
+    (= :int type) (conj "whole number")
+    (seq values) (into values)))
+
+(defn- value-lines
+  "Allowed values joined by ` | `, wrapped after a ` |`."
+  [values width]
+  (when (seq values)
+    (wrap-words (concat (map #(str % " |") (butlast values)) [(last values)]) width)))
 
 (defn column-lines
-  "One aligned line per column: name (* when required), description, then
-   the allowed values or `whole number`."
-  [columns]
-  (if (empty? columns)
-    []
-    (let [label-width (+ 2 (apply max (map (comp count label) columns)))
-          desc-width (+ 2 (apply max (map (comp count str :description) columns)))]
-      (mapv (fn [col]
-              (str/trimr (str (pad (label col) label-width)
-                              (pad (str (:description col)) desc-width)
-                              (allowed col))))
-            columns))))
+  "Lines showing declared words, for the catalog: name (* when required)
+   and description, then the allowed values or `whole number` on a line of
+   their own. Descriptions and value lists wrap to width (default 80, the
+   caller's indent subtracted), continuation lines starting where the
+   description starts."
+  ([columns] (column-lines columns line-width))
+  ([columns width]
+   (if (empty? columns)
+     []
+     (let [label-width (+ 2 (apply max (map (comp count label) columns)))
+           text-width (- width label-width)
+           indent (spaces label-width)]
+       (vec (mapcat (fn [col]
+                      (let [[first-line & more] (concat (or (seq (wrap-text (:description col) text-width)) [""])
+                                                        (value-lines (allowed col) text-width))]
+                        (cons (str/trimr (str (label col) (spaces (- label-width (count (label col)))) first-line))
+                              (map #(str indent %) more))))
+                    columns))))))
 
 ;; --- Checking ---
 

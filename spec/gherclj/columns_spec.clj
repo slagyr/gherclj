@@ -202,15 +202,49 @@
 
   (context "column-lines"
 
-    (it "lines up names, descriptions and allowed values, marking required words with *"
-      (should= ["does *  what is done          moves | attacks | dodges"
+    (it "lines up names and descriptions, marking required words with *, with allowed values on their own line"
+      (should= ["does *  what is done"
+                "        moves | attacks | dodges"
                 "to      a target or a square"
-                "roll    the die to load       whole number"]
+                "roll    the die to load"
+                "        whole number"]
                (columns/column-lines acts-columns)))
 
-    (it "shows both allowed values and whole number when a column has both"
-      (should= ["n  a count  1 | 2  whole number"]
-               (columns/column-lines [(columns/column "n" "a count" :int :one-of ["1" "2"])])))
+    (it "shows whole number then the words when an int column has one-of"
+      (should= ["turns  turns left, or none"
+                "       whole number | none"]
+               (columns/column-lines [(columns/column "turns" "turns left, or none" :int :one-of ["none"])])))
+
+    (it "keeps a description of exactly the width on one line"
+      (let [desc (str "a " (apply str (repeat 75 "x")))
+            lines (columns/column-lines [(columns/column "n" desc)])]
+        (should= [(str "n  " desc)] lines)
+        (should= 80 (count (first lines)))))
+
+    (it "wraps a description one past the width, continuing where the description starts"
+      (let [desc (str "a " (apply str (repeat 76 "x")))]
+        (should= ["n  a" (str "   " (apply str (repeat 76 "x")))]
+                 (columns/column-lines [(columns/column "n" desc)]))))
+
+    (it "keeps a value list of exactly the width on one line"
+      (let [values [(apply str (repeat 35 "a")) (apply str (repeat 39 "b"))]
+            lines (columns/column-lines [(columns/column "n" "d" :one-of values)])]
+        (should= ["n  d" (str "   " (first values) " | " (second values))] lines)
+        (should= 80 (count (second lines)))))
+
+    (it "breaks a value list one past the width after a |"
+      (let [values [(apply str (repeat 35 "a")) (apply str (repeat 40 "b"))]]
+        (should= ["n  d" (str "   " (first values) " |") (str "   " (second values))]
+                 (columns/column-lines [(columns/column "n" "d" :one-of values)]))))
+
+    (it "gives a single value longer than the line a line of its own"
+      (let [long-value (apply str (repeat 90 "z"))]
+        (should= ["n  d" "   a |" (str "   " long-value " |") "   b"]
+                 (columns/column-lines [(columns/column "n" "d" :one-of ["a" long-value "b"])]))))
+
+    (it "wraps to a narrower width when the caller indents the lines"
+      (should= ["n  a bb" "   ccc"]
+               (columns/column-lines [(columns/column "n" "a bb ccc")] 10)))
 
     (it "is empty when nothing is declared"
       (should= [] (columns/column-lines []))))
@@ -226,11 +260,20 @@
 
   (context "mentions?"
 
-    (it "finds a word among the column names, descriptions and allowed values"
+    (it "finds a word among the column names only"
       (should (columns/mentions? acts-columns "roll"))
-      (should (columns/mentions? acts-columns "target"))
-      (should (columns/mentions? acts-columns "dodges"))
+      (should (columns/mentions? acts-columns "DO"))
+      (should-not (columns/mentions? acts-columns "target"))
+      (should-not (columns/mentions? acts-columns "dodges"))
       (should-not (columns/mentions? acts-columns "hp"))))
+
+  (context "wrap-words"
+
+    (it "joins words into lines no wider than the width"
+      (should= ["a bb" "ccc"] (columns/wrap-words ["a" "bb" "ccc"] 4)))
+
+    (it "gives a word wider than the width a line of its own"
+      (should= ["a" "bbbbbb" "c"] (columns/wrap-words ["a" "bbbbbb" "c"] 3))))
 
   (context "row"
 

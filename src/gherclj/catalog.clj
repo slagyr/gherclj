@@ -50,14 +50,22 @@
 (defn- style-doc [text color?]
   (if color? (ansi "3;33" text) text))
 
+(def ^:private declared-indent "    ")
+
 (defn- render-declared [heading declared]
   (when (seq declared)
     (str "\n  " heading
-         (apply str (map #(str "\n    " %) (columns/column-lines declared))))))
+         (apply str (map #(str "\n" declared-indent %)
+                         (columns/column-lines declared (- columns/line-width (count declared-indent))))))))
+
+(def ^:private doc-string-label "  doc-string  ")
 
 (defn- render-doc-string [description]
   (when description
-    (str "\n  doc-string  " description)))
+    (let [indent (apply str (repeat (count doc-string-label) " "))
+          [first-line & more] (columns/wrap-text description (- columns/line-width (count indent)))]
+      (str "\n" doc-string-label first-line
+           (apply str (map #(str "\n" indent %) more))))))
 
 (defn- render-step [{:keys [doc] :as step} color?]
   (str (step-text step) "  " (style-location (str "(" (source-location step) ")") color?)
@@ -74,14 +82,18 @@
                    then (conj :then))]
     (when (seq selected) selected)))
 
-(defn- matches-keyword? [{:keys [doc] :as step} keyword]
+(defn- matches-keyword?
+  "The keyword appears in the step's phrase, its docstring, or the name of
+   a word its table declares: not in their descriptions, allowed values or
+   a doc-string's description."
+  [{:keys [doc] :as step} keyword]
   (let [needle (str/lower-case keyword)
         haystacks [(some-> step step-text str/lower-case)
-                   (some-> doc str/lower-case)
-                   (some-> (:declared-doc-string step) str/lower-case)]]
-    (or (some #(and % (str/includes? % needle)) haystacks)
-        (columns/mentions? (:columns step) keyword)
-        (columns/mentions? (:rows step) keyword))))
+                   (some-> doc str/lower-case)]]
+    (boolean
+      (or (some #(and % (str/includes? % needle)) haystacks)
+          (columns/mentions? (:columns step) keyword)
+          (columns/mentions? (:rows step) keyword)))))
 
 (defn filter-steps [steps {:keys [keyword types]}]
   (->> steps

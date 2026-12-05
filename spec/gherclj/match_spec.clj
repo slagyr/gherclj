@@ -115,7 +115,21 @@
       (let [output (match/render (match/build-data (match/analyze sample-steps "Given the heroes:")))]
         (should (str/includes? output (str "Columns:\n"
                                            "  name *  who it is\n"
-                                           "  hp      hit points  whole number")))))
+                                           "  hp      hit points\n"
+                                           "          whole number")))))
+
+    (it "wraps the matched step's columns to 80 characters, counting their indent"
+      (let [steps [{:name "weather" :type :given :template "the weather:" :regex #"^the weather:$"
+                    :ns 'test :file "x" :line 1 :doc nil :bindings []
+                    :columns [{:name "sky" :required false
+                               :description "what the sky looks like from the door, which the narrator sees"
+                               :values ["clear" "cloudy" "overcast" "drizzle" "rain" "downpour" "storm"
+                                        "fog" "mist" "snow" "sleet" "hail" "wind"]}]}]
+            lines (str/split-lines (match/render (match/build-data (match/analyze steps "the weather:"))))]
+        (should (some #{"  sky  what the sky looks like from the door, which the narrator sees"} lines))
+        (should (some #{"       clear | cloudy | overcast | drizzle | rain | downpour | storm | fog |"} lines))
+        (should (some #{"       mist | snow | sleet | hail | wind"} lines))
+        (should (every? #(<= (count %) 80) lines))))
 
     (it "renders no columns section for a step that declares none"
       (let [output (match/render (match/build-data (match/analyze sample-steps "When the user logs in")))]

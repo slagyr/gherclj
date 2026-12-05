@@ -109,7 +109,7 @@
 
 (defn- render-declared [heading declared]
   (when (seq declared)
-    (cons heading (map #(str "  " %) (columns/column-lines declared)))))
+    (cons heading (map #(str "  " %) (columns/column-lines declared (- columns/line-width 2))))))
 
 (defn- render-single-match [{:keys [type phrase file line helper-ref doc bindings columns rows doc-string]}]
   (concat ["Matched step:"

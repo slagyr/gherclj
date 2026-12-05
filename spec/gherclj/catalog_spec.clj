@@ -81,7 +81,8 @@
                       "  Who is in the party.\n"
                       "  columns\n"
                       "    name *  who it is\n"
-                      "    hp      hit points  whole number")
+                      "    hp      hit points\n"
+                      "            whole number")
                  output)))
 
     (it "prints no columns section for a step that declares none"
@@ -130,7 +131,8 @@
                       "  The game the scenario plays.\n"
                       "  rows\n"
                       "    heroes *  who is at the door\n"
-                      "    scenes    how long it runs    whole number")
+                      "    scenes    how long it runs\n"
+                      "              whole number")
                  output)))
 
     (it "prints a doc-string step's description under its docstring"
@@ -147,15 +149,48 @@
                       "  doc-string  the hero's words")
                  output)))
 
-    (it "filters steps by keyword against declared rows and doc-string descriptions"
+    (it "filters steps by keyword against declared rows, not doc-string descriptions"
       (let [steps [{:type :given :template "a game at the door:" :file "/tmp/t.clj" :line 4
                     :rows [{:name "scenes" :description "how long it runs" :required false}]}
                    {:type :when :template "{who} says:" :file "/tmp/t.clj" :line 8
                     :declared-doc-string "the hero's words"}]]
         (should= ["a game at the door:"]
                  (mapv :template (catalog/filter-steps steps {:keyword "scenes"})))
-        (should= ["{who} says:"]
+        (should= []
                  (mapv :template (catalog/filter-steps steps {:keyword "words"})))))
+
+    (it "filters steps by keyword against declared names, not their descriptions or allowed values"
+      (let [steps [{:type :given :template "the weather:" :file "/tmp/t.clj" :line 4
+                    :columns [{:name "sky" :description "what the narrator sees" :required false
+                               :values ["clear" "drizzle"]}]}]]
+        (should= ["the weather:"] (mapv :template (catalog/filter-steps steps {:keyword "SKY"})))
+        (should= [] (mapv :template (catalog/filter-steps steps {:keyword "narrator"})))
+        (should= [] (mapv :template (catalog/filter-steps steps {:keyword "drizzle"})))))
+
+    (it "wraps a long doc-string description at 80 characters"
+      (let [output (catalog/render [{:type :when :template "{who} says:"
+                                     :declared-doc-string (str "the hero's words, which the narrator reads aloud "
+                                                               "in the voice the hero was given at the start")
+                                     :file "/tmp/row_steps.clj" :line 26}]
+                                   {:color? false})]
+        (should= (str "When:\n"
+                      "{who} says:  (row_steps.clj:26)\n"
+                      "  doc-string  the hero's words, which the narrator reads aloud in the voice the\n"
+                      "              hero was given at the start")
+                 output)))
+
+    (it "wraps declared words to 80 characters, counting their indent"
+      (let [output (catalog/render [{:type :given :template "the weather:"
+                                     :columns [{:name "sky" :required false
+                                                :description (str "what the sky looks like from the door, which the "
+                                                                  "narrator mentions when a scene opens outdoors")}]
+                                     :file "/tmp/t.clj" :line 4}]
+                                   {:color? false})
+            lines (str/split-lines output)]
+        (should= "    sky  what the sky looks like from the door, which the narrator mentions when"
+                 (nth lines 3))
+        (should= 80 (count (nth lines 3)))
+        (should= "         a scene opens outdoors" (nth lines 4))))
 
     (it "carries each step's rows and doc-string in the structured data"
       (let [data (catalog/build-data [{:type :given :template "a game at the door:" :helper-ref 'h/game

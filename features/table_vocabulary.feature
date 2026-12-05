@@ -331,7 +331,6 @@ Feature: Table vocabulary
       | Allowed: a whole number, none                                                      |
     And the exit code should be non-zero
 
-  @wip
   Scenario: steps wraps a long description and a long list of values at 80 characters
     When running gherclj with "-s gherclj.sample.table-steps steps"
     Then the catalog output should include:
@@ -345,7 +344,6 @@ Feature: Table vocabulary
                mist | snow | sleet | hail | wind
       """
 
-  @wip
   Scenario: steps shows an int column with one-of as a whole number or its words
     When running gherclj with "-s gherclj.sample.table-steps steps"
     Then the catalog output should include:
@@ -357,7 +355,6 @@ Feature: Table vocabulary
                  whole number | none
       """
 
-  @wip
   Scenario: steps <word> matches phrases and declared words, not descriptions or values
     When running gherclj with "-s gherclj.sample.table-steps steps sky"
     Then the output should contain "the weather:"
