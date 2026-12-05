@@ -4,10 +4,8 @@ title: Catalog and problem output from the second trial round, before 1.7.0
 status: completed
 type: bug
 priority: high
-tags:
-    - unverified
 created_at: 2026-12-05T04:04:53Z
-updated_at: 2026-12-05T04:12:06Z
+updated_at: 2026-12-05T04:17:11Z
 ---
 
 ## Problem
