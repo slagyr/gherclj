@@ -237,3 +237,60 @@ Feature: Row tables and doc-strings
     When running gherclj with "-f features -s gherclj.sample.row-steps"
     Then the output should contain "notes got: anything at all"
     And the exit code should be zero
+
+  # --- Catalog ---
+
+  Scenario: steps shows a row step's words under its docstring
+    When running gherclj with "-s gherclj.sample.row-steps steps"
+    Then the catalog output should include:
+      """
+      a game at the door:  (row_steps.clj:
+        The game the scenario plays.
+        rows
+          heroes *  who is at the door
+          telling   how it is told      full | streamlined | balanced
+          scenes    how long it runs    whole number
+      """
+
+  Scenario: steps shows a doc-string step's description
+    When running gherclj with "-s gherclj.sample.row-steps steps"
+    Then the catalog output should include:
+      """
+      {who} says:  (row_steps.clj:
+        A hero speaks.
+        doc-string  the hero's words
+      """
+
+  Scenario: steps <word> finds a step whose rows take that word
+    When running gherclj with "-s gherclj.sample.row-steps steps scenes"
+    Then the output should contain "a game at the door:"
+    And the output should not contain "{who} says:"
+
+  Scenario: steps --edn carries rows and the doc-string as data
+    When running gherclj with "-s gherclj.sample.row-steps steps --edn"
+    Then the output should be valid EDN
+    And the EDN output for "a game at the door:" should have rows:
+      | name    | description        | required | type | values                      |
+      | heroes  | who is at the door | true     |      |                             |
+      | telling | how it is told     | false    |      | full, streamlined, balanced |
+      | scenes  | how long it runs   | false    | int  |                             |
+    And the EDN output for "{who} says:" should have doc-string "the hero's words"
+
+  Scenario: steps --json carries rows and the doc-string as data
+    When running gherclj with "-s gherclj.sample.row-steps steps --json"
+    Then the output should be valid JSON
+    And the JSON output for "a game at the door:" should have rows:
+      | name    | description        | required | type | values                      |
+      | heroes  | who is at the door | true     |      |                             |
+      | telling | how it is told     | false    |      | full, streamlined, balanced |
+      | scenes  | how long it runs   | false    | int  |                             |
+    And the JSON output for "{who} says:" should have doc-string "the hero's words"
+
+  Scenario: match shows the matched step's rows or doc-string
+    When running gherclj with "-s gherclj.sample.row-steps match Given a game at the door:"
+    Then the output should contain lines:
+      | Pattern: a game at the door: |
+      | Rows:                        |
+      | heroes *  who is at the door |
+    When running gherclj with "-s gherclj.sample.row-steps match When Finn says:"
+    Then the output should contain "Doc-string: the hero's words"
