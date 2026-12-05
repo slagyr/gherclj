@@ -9,10 +9,10 @@
 (defonce describe-setup-registry (atom {}))
 
 (defmacro file-setup! [line]
-  `(swap! file-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! file-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defmacro describe-setup! [line]
-  `(swap! describe-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! describe-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defn- ts-string [s]
   (str "'" (str/replace (str s) #"['\\]" #(str "\\" %)) "'"))

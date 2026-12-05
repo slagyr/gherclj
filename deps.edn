@@ -2,24 +2,35 @@
          cheshire/cheshire           {:mvn/version "5.13.0"}
          com.cleancoders.c3kit/apron {:mvn/version "2.5.0"}
          org.clojure/tools.cli       {:mvn/version "1.1.230"}}
- :paths ["src" "spec" "resources" "target/gherclj/generated"]
+ ;; Only gherclj itself: a project that depends on gherclj gets these paths.
+ ;; gherclj's own specs, sample steps and generated specs come in through
+ ;; the aliases' :extra-paths.
+ :paths ["src" "resources"]
   :aliases
-  {:test        {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}}
-   :spec        {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "speclj.main" "-c" "spec/gherclj" "-c" "target/gherclj/generated" "-s" "src" "-t" "~slow"]}
-   :spec-slow   {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "speclj.main" "-c" "spec/gherclj" "-s" "src" "-t" "slow"]}
-   :features    {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "gherclj.main" "-t" "~wip" "-t" "~slow"]}
-   :features-ct {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "gherclj.main" "-F" "clojure/test" "-t" "~wip" "-t" "~slow"]}
-   :features-slow {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                   :main-opts  ["-m" "gherclj.main" "-t" "slow" "-t" "~wip"]}
-   :features-ct-slow {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                      :main-opts  ["-m" "gherclj.main" "-F" "clojure/test" "-t" "slow" "-t" "~wip"]}
-  :cov         {:extra-deps {cloverage/cloverage {:mvn/version "1.2.4"}
-                             speclj/speclj       {:mvn/version "3.13.0"}}
-                :main-opts  ["-m" "speclj.cloverage" "--" "-p" "src" "-s" "spec" "--ns-exclude-regex" "gherclj\\.features\\.steps\\..*"]}
+  {:test        {:extra-paths ["spec" "target/gherclj/generated"]
+                 :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}}
+   :spec        {:extra-paths ["spec" "target/gherclj/generated"]
+                 :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}
+                 :main-opts   ["-m" "speclj.main" "-c" "spec/gherclj" "-c" "target/gherclj/generated" "-s" "src" "-t" "~slow"]}
+   :spec-slow   {:extra-paths ["spec" "target/gherclj/generated"]
+                 :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}
+                 :main-opts   ["-m" "speclj.main" "-c" "spec/gherclj" "-s" "src" "-t" "slow"]}
+   :features    {:extra-paths ["spec" "target/gherclj/generated"]
+                 :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}
+                 :main-opts   ["-m" "gherclj.main" "-t" "~wip" "-t" "~slow"]}
+   :features-ct {:extra-paths ["spec" "target/gherclj/generated"]
+                 :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}
+                 :main-opts   ["-m" "gherclj.main" "-F" "clojure/test" "-t" "~wip" "-t" "~slow"]}
+   :features-slow {:extra-paths ["spec" "target/gherclj/generated"]
+                   :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}
+                   :main-opts   ["-m" "gherclj.main" "-t" "slow" "-t" "~wip"]}
+   :features-ct-slow {:extra-paths ["spec" "target/gherclj/generated"]
+                      :extra-deps  {speclj/speclj {:mvn/version "3.13.0"}}
+                      :main-opts   ["-m" "gherclj.main" "-F" "clojure/test" "-t" "slow" "-t" "~wip"]}
+  :cov         {:extra-paths ["spec" "target/gherclj/generated"]
+                :extra-deps  {cloverage/cloverage {:mvn/version "1.2.4"}
+                              speclj/speclj       {:mvn/version "3.13.0"}}
+                :main-opts   ["-m" "speclj.cloverage" "--" "-p" "src" "-s" "spec" "--ns-exclude-regex" "gherclj\\.features\\.steps\\..*"]}
   :crap        {:extra-deps {io.github.unclebob/crap4clj
                              {:git/url "https://github.com/unclebob/crap4clj"
                               :git/sha "992a5dd41bb337a843c02fb4829a69af7bfcf595"}}

@@ -10,7 +10,7 @@
     :regex #"^a user (.+)$"
     :helper-ref 'app-steps/create-adventurer
     :ns 'gherclj.sample.app-steps
-    :file "src/gherclj/sample/app_steps.clj"
+    :file "spec/gherclj/sample/app_steps.clj"
     :line 10
     :doc nil
     :bindings [{:name "name" :type "string" :coerce identity}]}
@@ -19,7 +19,7 @@
     :regex #"^the user logs in$"
     :helper-ref 'app-steps/perform-login
     :ns 'gherclj.sample.app-steps
-    :file "src/gherclj/sample/app_steps.clj"
+    :file "spec/gherclj/sample/app_steps.clj"
     :line 14
     :doc nil
     :bindings []}
@@ -28,7 +28,7 @@
     :regex #"^the heroes:$"
     :helper-ref 'table-steps/heroes
     :ns 'gherclj.sample.table-steps
-    :file "src/gherclj/sample/table_steps.clj"
+    :file "spec/gherclj/sample/table_steps.clj"
     :line 20
     :doc "Who is in the party."
     :columns [{:name "name" :description "who it is" :required true}
@@ -39,7 +39,7 @@
     :regex #"^a game at the door:$"
     :helper-ref 'row-steps/game
     :ns 'gherclj.sample.row-steps
-    :file "src/gherclj/sample/row_steps.clj"
+    :file "spec/gherclj/sample/row_steps.clj"
     :line 19
     :doc "The game the scenario plays."
     :rows [{:name "heroes" :description "who is at the door" :required true}]
@@ -49,7 +49,7 @@
     :regex #"^(.+) says:$"
     :helper-ref 'row-steps/says
     :ns 'gherclj.sample.row-steps
-    :file "src/gherclj/sample/row_steps.clj"
+    :file "spec/gherclj/sample/row_steps.clj"
     :line 25
     :doc "A hero speaks."
     :declared-doc-string "the hero's words"

@@ -14,7 +14,7 @@
   "Declare a line of Go code to inject at the top of every t.Run scenario
    closure. Use for fixtures like `subject := airlock.NewSpaceAirlock()`."
   [line]
-  `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! scenario-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 ;; --- Translation helpers ---
 

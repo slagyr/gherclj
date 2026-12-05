@@ -1,11 +1,12 @@
 (ns gherclj.frameworks.python.pytest
   (:require [clojure.string :as str]
+            [gherclj.core]
             [gherclj.framework :as fw]))
 
 (defonce scenario-setup-registry (atom {}))
 
 (defmacro scenario-setup! [line]
-  `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! scenario-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defn python-string
   "Render a string as a single-quoted Python string, escaping backslashes,

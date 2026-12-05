@@ -7,7 +7,7 @@
 (defonce scenario-setup-registry (atom {}))
 
 (defmacro scenario-setup! [line]
-  `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! scenario-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defn shell-string [s]
   (str "'" (str/replace (str s) #"'" "'\"'\"'") "'"))

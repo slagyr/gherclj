@@ -15,7 +15,7 @@
   "Declare a Java statement to inject at the top of every `@Test` method body.
    Use for fixtures like `SpaceAirlock airlock = new SpaceAirlock();`."
   [line]
-  `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! scenario-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 ;; --- Translation helpers ---
 

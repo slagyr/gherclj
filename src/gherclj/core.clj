@@ -275,6 +275,36 @@
 
 (defonce ^:private registry (atom {}))
 
+(defn conj-once
+  "Add x to a namespace's registry vector unless it is already there. A step
+   namespace loaded twice (required, then loaded again by a spec runner that
+   loads every file in its directory) declares the same things twice; the
+   second time must not count."
+  [coll x]
+  (let [coll (or coll [])]
+    (if (some #(= x %) coll) coll (conj coll x))))
+
+(defn- step-source [{:keys [template regex]}]
+  (or template (str regex)))
+
+(defn- same-step?
+  "The same definition registered again: same type, phrase and line. A step
+   with no line (evaluated without one) is never taken for another."
+  [a b]
+  (and (some? (:line a))
+       (= (:type a) (:type b))
+       (= (:line a) (:line b))
+       (= (step-source a) (step-source b))))
+
+(defn- register-once
+  "Add a step to a namespace's steps, replacing the same step (same type,
+   phrase and line) registered by an earlier load of the namespace."
+  [entries entry]
+  (let [entries (or entries [])]
+    (if-let [idx (first (keep-indexed #(when (same-step? %2 entry) %1) entries))]
+      (assoc entries idx entry)
+      (conj entries entry))))
+
 ;; --- Helper imports ---
 ;; Step namespaces declare which helper modules they depend on via (helper! ...).
 ;; Generator collects these for namespaces in scope and emits language-appropriate
@@ -287,7 +317,7 @@
    `module` is opaque to gherclj.core — its shape is interpreted by the
    active framework adapter (e.g. a symbol for Clojure, a path string for Ruby)."
   [ns-sym module]
-  (clojure.core/swap! helper-imports clojure.core/update ns-sym (fnil conj []) module)
+  (clojure.core/swap! helper-imports clojure.core/update ns-sym conj-once module)
   nil)
 
 (defn helper-imports-in-ns
@@ -335,7 +365,7 @@
                        {:template template-or-regex
                          :regex (:regex compiled)
                          :bindings (:bindings compiled)}))]
-    (clojure.core/swap! registry clojure.core/update ns-sym (fnil conj []) entry)
+    (clojure.core/swap! registry clojure.core/update ns-sym register-once entry)
     nil))
 
 (defn steps-in-ns
@@ -440,18 +470,18 @@
 
    (defwhen \"{who} says:\" party/says \"A hero speaks.\"
      (doc-string \"the hero's words\"))"
-  ([template helper-ref] `(defgiven ~template ~helper-ref nil))
+  ([template helper-ref] (with-meta `(defgiven ~template ~helper-ref nil) (meta &form)))
   ([template helper-ref docstring & columns]
-   `(defstep* :given ~template ~helper-ref ~docstring ~@columns)))
+   (with-meta `(defstep* :given ~template ~helper-ref ~docstring ~@columns) (meta &form))))
 
 (defmacro defwhen
   "Define a When step. See `defgiven` for the constrained signature."
-  ([template helper-ref] `(defwhen ~template ~helper-ref nil))
+  ([template helper-ref] (with-meta `(defwhen ~template ~helper-ref nil) (meta &form)))
   ([template helper-ref docstring & columns]
-   `(defstep* :when ~template ~helper-ref ~docstring ~@columns)))
+   (with-meta `(defstep* :when ~template ~helper-ref ~docstring ~@columns) (meta &form))))
 
 (defmacro defthen
   "Define a Then step. See `defgiven` for the constrained signature."
-  ([template helper-ref] `(defthen ~template ~helper-ref nil))
+  ([template helper-ref] (with-meta `(defthen ~template ~helper-ref nil) (meta &form)))
   ([template helper-ref docstring & columns]
-   `(defstep* :then ~template ~helper-ref ~docstring ~@columns)))
+   (with-meta `(defstep* :then ~template ~helper-ref ~docstring ~@columns) (meta &form))))

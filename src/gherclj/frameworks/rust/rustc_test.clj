@@ -7,7 +7,7 @@
 (defonce scenario-setup-registry (atom {}))
 
 (defmacro scenario-setup! [line]
-  `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! scenario-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defn rust-string [s]
   (str "\"" (str/escape (str s) {\\ "\\\\", \" "\\\"", \newline "\\n", \tab "\\t"}) "\""))

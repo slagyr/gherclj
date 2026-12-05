@@ -171,6 +171,40 @@
                          "  (row \"scenes\" \"how long it runs\"))"))))
       (should= [] (core/steps-in-ns 'gherclj.core-spec.both-kinds))))
 
+  (context "loading a step namespace twice"
+
+    (it "registers each step and helper once"
+      (let [source (str "(ns gherclj.core-spec.reloaded"
+                        "  (:require [gherclj.core :refer [defgiven defwhen helper!]]))"
+                        "(helper! gherclj.core-spec.reloaded)"
+                        "(defgiven \"a door\" reloaded/door)"
+                        "(defwhen #\"^the door opens$\" reloaded/opens)")]
+        (load-string source)
+        (load-string source)
+        (should= ["a door" "^the door opens$"]
+                 (mapv #(or (:template %) (str (:regex %))) (core/steps-in-ns 'gherclj.core-spec.reloaded)))
+        (should= ['gherclj.core-spec.reloaded] (core/helper-imports-in-ns 'gherclj.core-spec.reloaded))))
+
+    (it "keeps two steps that share a phrase on different lines, so ambiguity is still found"
+      (load-string (str "(ns gherclj.core-spec.same-phrase"
+                        "  (:require [gherclj.core :refer [defgiven]]))\n"
+                        "(defgiven \"a door\" same-phrase/door)\n"
+                        "(defgiven \"a door\" same-phrase/other-door)"))
+      (should= 2 (count (core/steps-in-ns 'gherclj.core-spec.same-phrase))))
+
+    (it "records the line each step is defined on, with or without a docstring"
+      (load-string (str "(ns gherclj.core-spec.lines"
+                        "  (:require [gherclj.core :refer [defgiven defwhen defthen]]))\n"
+                        "(defgiven \"a door\" lines/door)\n"
+                        "(defwhen \"it opens\" lines/opens \"Opens it.\")\n"
+                        "(defthen \"it is open\" lines/open?)"))
+      (should= [2 3 4] (mapv :line (core/steps-in-ns 'gherclj.core-spec.lines))))
+
+    (it "adds a registry value once"
+      (should= ["a"] (core/conj-once nil "a"))
+      (should= ["a" "b"] (core/conj-once ["a" "b"] "a"))
+      (should= ["a" "b"] (core/conj-once ["a"] "b"))))
+
   (context "raw regex escape hatch"
 
     (it "accepts a regex pattern instead of a template string"

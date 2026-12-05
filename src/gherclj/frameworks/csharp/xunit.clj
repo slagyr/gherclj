@@ -8,10 +8,10 @@
 (defonce project-reference-registry (atom {}))
 
 (defmacro scenario-setup! [line]
-  `(swap! scenario-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! scenario-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defmacro project-reference! [path]
-  `(swap! project-reference-registry update '~(ns-name *ns*) (fnil conj []) ~path))
+  `(swap! project-reference-registry update '~(ns-name *ns*) gherclj.core/conj-once ~path))
 
 (defn csharp-string [s]
   (str "\"" (str/escape (str s) {\\ "\\\\", \" "\\\"", \newline "\\n", \tab "\\t"}) "\""))

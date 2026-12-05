@@ -31,7 +31,7 @@
                                                                     :template "a user {name:string}"
                                                                     :helper-ref "ambiguous-steps/user-by-name"
                                                                     :ns 'gherclj.sample.ambiguous-steps
-                                                                    :file "src/gherclj/sample/ambiguous_steps.clj"
+                                                                    :file "spec/gherclj/sample/ambiguous_steps.clj"
                                                                     :line 10
                                                                     :doc nil
                                                                     :bindings [{:name "name" :type "string"}]}]}]})]

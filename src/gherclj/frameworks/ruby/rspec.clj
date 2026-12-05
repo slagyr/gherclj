@@ -1,15 +1,16 @@
 (ns gherclj.frameworks.ruby.rspec
   (:require [clojure.string :as str]
+            [gherclj.core]
             [gherclj.framework :as fw]))
 
 (defonce file-setup-registry (atom {}))
 (defonce describe-setup-registry (atom {}))
 
 (defmacro file-setup! [line]
-  `(swap! file-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! file-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defmacro describe-setup! [line]
-  `(swap! describe-setup-registry update '~(ns-name *ns*) (fnil conj []) ~line))
+  `(swap! describe-setup-registry update '~(ns-name *ns*) gherclj.core/conj-once ~line))
 
 (defn ruby-string [s]
   (str "'" (str/replace (str s) #"['\\]" #(str "\\" %)) "'"))

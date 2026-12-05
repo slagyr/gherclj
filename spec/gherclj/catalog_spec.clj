@@ -201,14 +201,14 @@
                                        :template "the user logs in"
                                        :helper-ref 'app-steps/enter-the-realm
                                        :ns 'gherclj.sample.app-steps
-                                       :file "src/gherclj/sample/app_steps.clj"
+                                       :file "spec/gherclj/sample/app_steps.clj"
                                        :line 11
                                        :bindings []}
                                       {:type :given
                                        :template "a user {name:string}"
                                        :helper-ref 'app-steps/create-adventurer
                                        :ns 'gherclj.sample.app-steps
-                                       :file "src/gherclj/sample/app_steps.clj"
+                                       :file "spec/gherclj/sample/app_steps.clj"
                                        :line 10
                                        :bindings [{:name "name" :type "string"}]}]
                                      {})]
@@ -224,7 +224,7 @@
                                                   :regex false
                                                   :helper-ref "app-steps/create-adventurer"
                                                   :ns "gherclj.sample.app-steps"
-                                                  :file "src/gherclj/sample/app_steps.clj"
+                                                  :file "spec/gherclj/sample/app_steps.clj"
                                                   :line 10
                                                   :doc nil
                                                   :bindings [{:name "name" :type "string"}]}]})
