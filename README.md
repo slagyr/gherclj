@@ -179,7 +179,7 @@ When Finn acts:
 - `:one-of [...]` — a non-empty cell must be one of the listed values. Any collection of strings will do: a vector, a list, a set (shown sorted) or a computed seq. A value listed twice is an error, so a combined list needs `distinct`: `:one-of (distinct (concat moves attacks))`.
 - `:int` with `:one-of` — a non-empty cell must be a whole number or one of the listed words: `(column "turns" "turns left, or none" :int :one-of ["none"])` takes `3` and `none`, and refuses `lots` with `Allowed: a whole number, none`.
 
-A mistake in a declaration throws when the step namespace loads, before any feature is read: a missing description (`column "a": the description is missing (it comes before the options)`), an unknown option, a `:one-of` that is not a collection of strings, is empty or lists a value twice, the same column declared twice in one step (`"{who} acts:" declares column "to" twice`), or columns and rows in one step.
+A mistake in a declaration throws when the step namespace loads, before any feature is read: a missing or blank description (`column "a": the description is missing (it comes before the options)`), an unknown option, a `:one-of` that is not a collection of strings, is empty or lists a value twice, a numeral in an `:int` column's `:one-of` (`column "turns": :one-of lists "3", which :int already allows`), the same column declared twice in one step (`"{who} acts:" declares column "to" twice`), or columns and rows in one step.
 
 `column` returns plain data, and a step accepts lists of columns too, so words shared by several steps are an ordinary `def`:
 
@@ -206,6 +206,14 @@ features/battle.feature:8: unknown column "rolls" for "{who} acts:"
   Declared columns: does, to, roll
 
 2 problems; no specs were generated.
+```
+
+A long list in a problem (`Allowed:`, `Declared columns:`, `Declared rows:`) wraps at 80 characters, continuing under the first item:
+
+```
+features/battle.feature:5: "thunder" is not allowed in column "sky" for "the weather:"
+  Allowed: clear, cloudy, overcast, drizzle, rain, downpour, storm, fog, mist,
+           snow, sleet, hail, wind
 ```
 
 The checks: a column the step does not declare, a column given twice in the header, a missing `:required` column or an empty cell in one, a cell outside `:one-of` or not a whole number where `:int`, a table with a header and no rows, and a declared step given no table at all. A Scenario Outline is checked after its placeholders are filled in, and the message names the Examples row and the table row. A step that declares no columns is not checked and behaves exactly as before, so adoption is step by step.
@@ -573,7 +581,7 @@ features-slow {:requires ([gherclj.main :as main])
 
 ## Step Catalog
 
-`gherclj steps` lists all registered step definitions grouped by type. Each entry shows the phrase and source location on one line, with an optional docstring on the next. Output is colorized by default.
+`gherclj steps` lists all registered step definitions grouped by type. Each entry shows the phrase and source location on one line, with an optional docstring on the next, wrapped at 80 characters. Output is colorized by default.
 
 ```bash
 gherclj -s myapp.features.steps.* steps
@@ -601,13 +609,13 @@ When:
     What a hero does on their turn, one row per thing done.
     columns
       does *  what is done
-              moves | attacks | dodges
+              one of: moves | attacks | dodges
       to      a target or a square
       roll    the die to load
               whole number
 ```
 
-The allowed values (or `whole number`) go on a line of their own under the description. Descriptions and value lists wrap at 80 characters, continuing where the description starts; a value list breaks after a ` |`:
+What a word's cells may hold goes on a line of its own under the description, marked so it does not read as more description: `one of: a | b | c`, `whole number` for `:int`, or `whole number, or one of: none` for `:int` with `:one-of`. Descriptions and value lists wrap at 80 characters, continuing where the description starts; a value list breaks after a ` |`:
 
 ```
 Given:
@@ -616,8 +624,8 @@ Given:
     columns
       sky  what the sky looks like from the door, which the narrator mentions when
            a scene opens outdoors
-           clear | cloudy | overcast | drizzle | rain | downpour | storm | fog |
-           mist | snow | sleet | hail | wind
+           one of: clear | cloudy | overcast | drizzle | rain | downpour | storm |
+           fog | mist | snow | sleet | hail | wind
 ```
 
 A step that declares rows lists them under `rows`, and a step that declares a doc-string shows its description:
@@ -629,7 +637,7 @@ Given:
     rows
       heroes *  who is at the door
       telling   how it is told
-                full | streamlined | balanced
+                one of: full | streamlined | balanced
       scenes    how long it runs
                 whole number
 

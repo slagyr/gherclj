@@ -260,8 +260,8 @@ Add a docstring whenever the phrase alone doesn't convey the contract:
 - gotchas (overwrites, bypasses production loader)
 
 Skip docstrings on trivial matchers (`the exit code is N`) — the phrase is
-the contract. Docstrings surface in `gherclj steps` output, so they're the
-first thing the next agent reads.
+the contract. Docstrings surface in `gherclj steps` output (wrapped at 80
+characters), so they're the first thing the next agent reads.
 
 ## Table Steps Declare Their Columns, Rows or Doc-string
 
@@ -288,9 +288,11 @@ headers in the helper:
 - `:one-of` takes any collection of strings (a set shows sorted); a value
   listed twice throws, so combine lists with `distinct`. `:int` with
   `:one-of` means a whole number or one of those words (`:int :one-of
-  ["none"]` for "a number or none").
-- Declaration mistakes (a missing description, an empty or non-string
-  `:one-of`, a column declared twice) throw when the namespace loads.
+  ["none"]` for "a number or none"); a numeral in that `:one-of` throws,
+  since `:int` already allows it.
+- Declaration mistakes (a missing or blank description, an empty or
+  non-string `:one-of`, a column declared twice) throw when the namespace
+  loads.
 - Words shared by several steps go in an ordinary `def` holding a vector
   of columns; pass the var where a column would go.
 - gherclj checks every table given to a declared step at generation time
@@ -310,7 +312,8 @@ headers in the helper:
   `IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'`). Cells are always
   strings.
 - `gherclj steps`, `--edn`/`--json` and `gherclj match` show the
-  declared columns, values on their own line; `gherclj steps <word>`
+  declared columns, values on their own line (`one of: a | b`, `whole
+  number`, or `whole number, or one of: none`); `gherclj steps <word>`
   finds steps by phrase, docstring or column name (not by descriptions or
   values).
 
