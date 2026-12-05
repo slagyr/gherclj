@@ -284,3 +284,18 @@ Feature: Table vocabulary
       | does *  what is done |
       | to      a target     |
       | roll    the die      |
+
+  @wip
+  Scenario: A header given twice fails generation
+    Given the feature "battle.feature" contains:
+      """
+      Feature: Battle
+        Scenario: Finn's turn
+          When Finn acts:
+            | does    | does  | to   |
+            | attacks | moves | Grik |
+      """
+    When running gherclj with "-f features -s gherclj.sample.table-steps"
+    Then the error output should contain lines:
+      | features/battle.feature:4: column "does" is given twice for "{who} acts:" |
+    And the exit code should be non-zero
