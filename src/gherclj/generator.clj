@@ -7,6 +7,15 @@
 
 ;; --- Step classification ---
 
+(defn- with-row-table
+  "A step that declares rows reads its table as [word value] pairs, kept as
+   :row-table for the framework to render as a map. The cells as written
+   (:raw-cells) never reach a helper."
+  [{:keys [rows table] :as step}]
+  (cond-> step
+    (and (seq rows) table) (assoc :row-table (columns/row-pairs table))
+    table (update :table dissoc :raw-cells)))
+
 (defn classify-scenario
   "Classify all steps in a scenario against registered steps.
    Returns the scenario with each step augmented with classification data."
@@ -18,12 +27,13 @@
                       ;; Keep feature-file :line/:text/:table from the IR node.
                       ;; Step-definition location is preserved as :def-file/:def-line
                       ;; so it never masquerades as feature provenance.
-                      (merge (dissoc classified :line :file)
-                             node
-                             {:classified? true
-                              :def-file (:file classified)
-                              :def-line (:line classified)})
-                      (assoc node :classified? false)))
+                      (with-row-table
+                        (merge (dissoc classified :line :file)
+                               node
+                               {:classified? true
+                                :def-file (:file classified)
+                                :def-line (:line classified)}))
+                      (with-row-table (assoc node :classified? false))))
                   step-nodes))))
 
 (defn- all-classified? [scenario]
@@ -40,9 +50,9 @@
   "Invoke a classified step's renderer with its args (plus optional table or
    doc-string appended) and return whatever the renderer produces — typically
    a Clojure form for Clojure targets, or a target-language string."
-  [{:keys [renderer args table doc-string]}]
+  [{:keys [renderer args table doc-string] :as step}]
   (let [all-args (cond-> (vec args)
-                   table (conj table)
+                   table (conj (fw/table-arg step))
                    doc-string (conj doc-string))]
     (apply renderer all-args)))
 
@@ -167,6 +177,18 @@
        (keep :ns)
        (into #{})))
 
+(defn- row-tables-used?
+  "True when any step in this feature's background, rule backgrounds, or
+   scenarios hands its helper a row table."
+  [feature-bg scenarios]
+  (boolean
+    (some :row-table
+          (concat (when feature-bg (:steps feature-bg))
+                  (mapcat (fn [sc]
+                            (concat (get-in sc [:rule-background :steps])
+                                    (:steps sc)))
+                          scenarios)))))
+
 (defn source->ns-name
   "Convert a feature source path to a namespace name."
   [source suffix]
@@ -191,23 +213,31 @@
 ;; --- Table checks ---
 
 (defn- outline-location [{:keys [at line message] :as problem} example-line]
-  (let [what (case at :row "table row" :header "table header" "step")]
+  (let [what (case at
+               :row "table row"
+               :header "table header"
+               :table "table"
+               :doc-string "doc-string"
+               "step")]
     (assoc problem
            :line example-line
            :message (str message " (" what " at line " line ")"))))
 
 (defn- step-problems [steps example-line node]
   (let [matches (vec (core/classify-all steps (:text node)))
-        {:keys [columns template] :as step} (when (= 1 (count matches)) (first matches))]
-    (when (seq columns)
-      (cond->> (columns/check-table columns (or template (str (:regex step))) node)
+        {:keys [columns rows declared-doc-string template] :as step}
+        (when (= 1 (count matches)) (first matches))]
+    (when (or (seq columns) (seq rows) declared-doc-string)
+      (cond->> (columns/check-step {:columns columns :rows rows :doc-string declared-doc-string}
+                                   (or template (str (:regex step)))
+                                   node)
         example-line (map #(outline-location % example-line))))))
 
 (defn table-problems
-  "Check every table given to a step that declares columns, in the scenarios
-   the config selects. Returns formatted problems, `source:line: message`,
-   in feature order. Steps that declare nothing, or match no single step,
-   are not checked."
+  "Check every table and doc-string given to a step that declares columns,
+   rows or a doc-string, in the scenarios the config selects. Returns
+   formatted problems, `source:line: message`, in feature order. Steps that
+   declare nothing, or match no single step, are not checked."
   [config {:keys [source scenarios background]}]
   (let [steps (config-steps config)
         selected (filter-scenarios config scenarios)
@@ -239,11 +269,14 @@
     (when (seq classified-scenarios)
       (let [classified-bg (when background (classify-scenario steps background))
             used-nses     (step-namespaces-used classified-bg classified-scenarios)
+            row-tables?   (row-tables-used? classified-bg classified-scenarios)
             ;; Make used-nses and source available to all framework adapter
             ;; calls. Per-scenario setup registries (e.g. go.testing) look up
             ;; their declarations via :_used-nses; Java derives class names
             ;; from :_source since wrap-feature doesn't otherwise see it.
-            config        (assoc config :_used-nses used-nses :_source source)
+            ;; :_row-tables? tells the typed frameworks to import their map type.
+            config        (cond-> (assoc config :_used-nses used-nses :_source source)
+                            row-tables? (assoc :_row-tables? true))
             preamble      (fw/generate-preamble config source used-nses)
             scenario-blocks
             (->> classified-scenarios

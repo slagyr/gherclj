@@ -1,7 +1,7 @@
 (ns gherclj.core-spec
   (:require [speclj.core :refer :all]
             [clojure.string :as str]
-            [gherclj.core :as core :refer [defgiven defwhen defthen helper! column]]
+            [gherclj.core :as core :refer [defgiven defwhen defthen helper! column row doc-string]]
             [gherclj.lifecycle :as lifecycle]))
 
 (helper! gherclj.core-spec)
@@ -43,6 +43,26 @@
   (column "does" "what is done" :required :one-of ["moves" "attacks"]))
 (defthen  "the loot should be:" core-spec/take-loot
   (column "item" "what was found"))
+
+(defn take-door [_words] :door)
+(defn take-words [_who _text] :words)
+
+(defgiven "a game at the door:" core-spec/take-door
+  "The game the scenario plays."
+  (row "heroes" "who is at the door" :required)
+  (row "scenes" "how long it runs" :int))
+(defwhen  "{who} says:" core-spec/take-words
+  "A hero speaks."
+  (doc-string "the hero's words"))
+
+(defn- root-message
+  "The message of the innermost cause of what f throws, or nil."
+  [f]
+  (try (f)
+       nil
+       (catch Throwable t
+         (loop [t t]
+           (if-let [cause (.getCause t)] (recur cause) (.getMessage t))))))
 
 (describe "Core"
 
@@ -115,6 +135,41 @@
                                 (core/steps-in-ns 'gherclj.core-spec)))]
         (should-be-nil (:doc step))
         (should= ["item"] (mapv :name (:columns step))))))
+
+  (context "row and doc-string declarations"
+
+    (it "registers the rows declared after the docstring"
+      (let [step (first (filter #(= 'core-spec/take-door (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should= "The game the scenario plays." (:doc step))
+        (should= [{:name "heroes" :description "who is at the door" :required true}
+                  {:name "scenes" :description "how long it runs" :required false :type :int}]
+                 (:rows step))
+        (should-be-nil (:columns step))
+        (should-be-nil (:declared-doc-string step))))
+
+    (it "registers a declared doc-string's description"
+      (let [step (first (filter #(= 'core-spec/take-words (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should= "the hero's words" (:declared-doc-string step))
+        (should-be-nil (:rows step))))
+
+    (it "registers no rows or doc-string for a step that declares none"
+      (let [step (first (filter #(= 'core-spec/setup-project (:helper-ref %))
+                                (core/steps-in-ns 'gherclj.core-spec)))]
+        (should-not (contains? step :rows))
+        (should-not (contains? step :declared-doc-string))))
+
+    (it "refuses a step declaring both columns and rows when its namespace loads"
+      (should= "a step declares columns or rows, not both"
+               (root-message
+                 #(load-string
+                    (str "(ns gherclj.core-spec.both-kinds"
+                         "  (:require [gherclj.core :refer [defgiven column row]]))"
+                         "(defgiven \"a muddle:\" both-kinds/muddle"
+                         "  (column \"name\" \"who it is\")"
+                         "  (row \"scenes\" \"how long it runs\"))"))))
+      (should= [] (core/steps-in-ns 'gherclj.core-spec.both-kinds))))
 
   (context "raw regex escape hatch"
 
