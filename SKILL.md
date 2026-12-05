@@ -210,7 +210,8 @@ Feature paths and location selectors combine with normal options like `-f`, `-e`
 With `:javascript/node-test` or `:typescript/node-test`, a helper may be `async` or return a promise. The generated scenario awaits every step in order through `ghercljStep`, so a Then sees everything the steps before it did. A rejection fails the scenario at that step, and the report names the step and its feature line. Synchronous helpers need no change.
 
 - Return the promise, or `await` it inside an `async` helper. A promise started and dropped (fire and forget) is not awaited by anyone, and its failure is lost.
-- Pass a runner timeout so a hung step cannot hang the run: `gherclj -F javascript/node-test -- --test-timeout=5000`. node:test has none by default.
+- Pass a runner timeout so a hung step cannot hang the run: `gherclj -F javascript/node-test -- --test-timeout=5000`. node:test has none by default. A bb task that forwards `*command-line-args*` passes `--` through as is, but `bb -m gherclj.main` takes the first `--` for itself, so write `-- -- --test-timeout=5000` there.
+- A failed step arrives as a plain `Error` naming the step and its feature line, with the original error (an assertion's `actual`/`expected`, its `code`) under `error.cause`.
 - Keep `target/gherclj/generated` out of lint. `@typescript-eslint/await-thenable` flags the `await` on synchronous helpers. If you type-check the generated specs, use `lib` es2022 or later; `ghercljStep` uses `Error`'s `cause` option.
 
 ## Reuse Before Inventing
@@ -237,21 +238,18 @@ Common patterns that often already exist in mature projects:
   result lines match:` / `contains ...`
 - Session state → `session "<name>" has transcript matching:`
 
-If you're adding a new Given step phrase, grep all existing step files
-for the same or similar pattern first to avoid ambiguous match errors —
-gherclj auto-discovers all step namespaces on the classpath via
-`helper!` registrations.
+If you're adding a new Given step phrase, run `gherclj match "<phrase>"`
+(or grep the step files) first to avoid ambiguous match errors: every
+namespace matched by `-s` contributes its steps, and a phrase that matches
+two of them fails generation with the feature line.
 
 ## Docstrings on Step Defs
 
-gherclj v0.9.0+ accepts an optional docstring between the phrase and
-the arg vector:
+A step may carry a docstring after its helper:
 
 ```clojure
-(defgiven setup-crew "the following users exist:"
-  "Sets :users atom (test only — does NOT write disk)."
-  [table]
-  ...)
+(defgiven "the following users exist:" users/setup-crew
+  "Sets :users atom (test only — does NOT write disk).")
 ```
 
 Add a docstring whenever the phrase alone doesn't convey the contract:
@@ -302,7 +300,15 @@ headers in the helper:
   no rows, or no table at all. Don't re-check headers in the helper. A
   step that matches more than one definition fails the run the same way.
 - Columns whose header starts with `#` are comments for the reader;
-  gherclj drops them before any helper sees the table.
+  gherclj drops them before any helper sees the table, so a helper that
+  reads columns by position sees the later ones shift left.
+- What a column-table helper receives depends on the framework: Clojure,
+  Python, Ruby, JavaScript and TypeScript get a `{headers, rows}` map; Go
+  `[][]string`, Java `String[][]`, C# `string[][]` and Rust `&[&[&str]]`
+  get a grid with the headers as row 0; Bash gets one argument, a line per
+  row with cells separated by `\x1f` (read each line with
+  `IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'`). Cells are always
+  strings.
 - `gherclj steps`, `--edn`/`--json` and `gherclj match` show the
   declared columns, values on their own line; `gherclj steps <word>`
   finds steps by phrase, docstring or column name (not by descriptions or
@@ -328,7 +334,7 @@ languages' own map). Order is not promised; use columns when order matters.
 ```
 
 - A step declares columns, rows or a doc-string, never two of them;
-  declaring both columns and rows throws when the namespace loads.
+  declaring two throws when the namespace loads.
 - Row tables fail generation on an unknown word, a word given twice, a
   line with more or fewer than one value, and the same `:required`,
   `:int` and `:one-of` problems as columns.
