@@ -50,11 +50,21 @@ gherclj-fjdh's first slice lets a step declare `column`s, a header row then data
 - A declared step (any of `column`, `row`, `doc-string`) given a table or doc-string it does not declare fails, and so does one not given what it declares. A step that declares nothing is not checked (decision 7).
 - `gherclj steps`, `--edn`/`--json` and `gherclj match` show `rows` and `doc-string` the way the first slice shows `columns`.
 
-## Open design questions (settle before this leaves draft)
+## Decisions (settled 2026-12-04, Micah)
 
-1. **Frameworks without native map rendering.** Confirmed 2026-12-04: Go, Java, C#, Rust and Bash render a table as an EDN string today, and C# and Rust do not compile. Fixed first in gherclj-a680, which this bean is blocked by; row maps use the string-map types chosen there.
-2. **Map key order.** Clojure array-maps keep order only up to eight entries. Is table order promised, or only "a map"?
-3. **Outlines.** A `row` table with `<placeholders>` in its values is checked after substitution, like a `column` table. Placeholders in the word column: allowed or refused?
+1. **Native maps in every framework.** gherclj-a680 (completed) gave the typed languages native table literals; row tables use the string-map types it chose (its decision 4):
+
+   | Language | Generated literal | Helper takes |
+   |---|---|---|
+   | Go | `map[string]string{"heroes": "Finn, Sola", …}` | `map[string]string` |
+   | Java | `Map.ofEntries(Map.entry("heroes", "Finn, Sola"), …)` (`Map.of` stops at 10 pairs) | `Map<String, String>` |
+   | C# | `new Dictionary<string, string> { ["heroes"] = "Finn, Sola", … }` | `Dictionary<string, string>` |
+   | Rust | `&HashMap::from([("heroes", "Finn, Sola"), …])` | `&HashMap<&str, &str>` |
+   | Bash | one argument: one line per word, `word\x1fvalue` (the same format and reading recipe as a680's column tables, so a value may hold `=`) | `IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'` |
+   | Python, Ruby, JS, TS, Clojure | the language's map literal | |
+
+2. **No promised order.** The helper receives a map, nothing more. Go maps, Java's `Map.ofEntries`, Rust's `HashMap` and Clojure maps over eight entries do not keep order, and promising it would mean ordered types in each language. A step that cares about order uses a `column` table. Python, Ruby and JS happen to keep insertion order, but the docs do not promise it. (Refines fjdh decision 6's "in table order where the target keeps order".)
+3. **Placeholders in an outline's word column are allowed.** A `row` table is checked after substitution, words and values alike, so `| <setting> | 3 |` passes or fails per Examples row, and a problem names the Examples row the way `column` tables do. Refusing would be extra code for nothing.
 
 ## Acceptance (draft; scenarios to be drafted and reviewed)
 
