@@ -23,6 +23,14 @@ Feature: TypeScript node:test code generation
       import { beforeEach, describe, test } from 'node:test'
       import * as typescript_app_steps from '../../../lib/typescript_app_steps'
 
+      async function ghercljStep<T>(label: string, location: string, call: () => T | PromiseLike<T>): Promise<T> {
+        try {
+          return await call()
+        } catch (error) {
+          throw new Error(`${label}\n  at ${location}`, { cause: error })
+        }
+      }
+
       describe('Login', () => {
         let subject: typescript_app_steps.SampleAppSteps
         beforeEach(() => {
@@ -30,13 +38,13 @@ Feature: TypeScript node:test code generation
         })
 
 
-        test('Valid credentials', () => {
+        test('Valid credentials', async () => {
           // Given a TypeScript user "alice"  (login.feature)
-          subject.createAdventurer('alice')
+          await ghercljStep('Given a TypeScript user "alice"', 'login.feature', () => subject.createAdventurer('alice'))
           // When the TypeScript user logs in  (login.feature)
-          subject.enterTheRealm()
+          await ghercljStep('When the TypeScript user logs in', 'login.feature', () => subject.enterTheRealm())
           // Then the TypeScript response should be 200  (login.feature)
-          subject.verifyOutcome(200)
+          await ghercljStep('Then the TypeScript response should be 200', 'login.feature', () => subject.verifyOutcome(200))
         })
       })
       """

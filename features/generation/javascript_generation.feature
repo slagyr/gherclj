@@ -23,14 +23,22 @@ Feature: JavaScript node:test code generation
       import test from 'node:test'
       import * as javascript_app_steps from '../../../lib/javascript_app_steps.js'
 
-      test('Valid credentials', () => {
+      async function ghercljStep(label, location, call) {
+        try {
+          return await call()
+        } catch (error) {
+          throw new Error(`${label}\n  at ${location}`, { cause: error })
+        }
+      }
+
+      test('Valid credentials', async () => {
         const subject = new javascript_app_steps.SampleAppSteps()
         // Given a JavaScript user "alice"  (login.feature)
-        subject.createAdventurer('alice')
+        await ghercljStep('Given a JavaScript user "alice"', 'login.feature', () => subject.createAdventurer('alice'))
         // When the JavaScript user logs in  (login.feature)
-        subject.enterTheRealm()
+        await ghercljStep('When the JavaScript user logs in', 'login.feature', () => subject.enterTheRealm())
         // Then the JavaScript response should be 200  (login.feature)
-        subject.verifyOutcome(200)
+        await ghercljStep('Then the JavaScript response should be 200', 'login.feature', () => subject.verifyOutcome(200))
       })
       """
 

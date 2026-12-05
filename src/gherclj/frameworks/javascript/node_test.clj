@@ -2,7 +2,8 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [gherclj.core]
-            [gherclj.framework :as fw]))
+            [gherclj.framework :as fw]
+            [gherclj.generator :as gen]))
 
 (defonce scenario-setup-registry (atom {}))
 
@@ -43,8 +44,23 @@
         args-str (str/join ", " (map js-literal all-args))]
     (str (js-method name) "(" args-str ")")))
 
-(defmethod fw/render-step :javascript/node-test [_config step]
-  (generate-step-call step))
+(def step-runner
+  "ghercljStep, emitted once per generated spec. It awaits a step's call, so
+   a helper may return a promise, and rethrows any failure as an error that
+   names the step and its feature line, the original kept as its cause."
+  (str/join "\n"
+            ["async function ghercljStep(label, location, call) {"
+             "  try {"
+             "    return await call()"
+             "  } catch (error) {"
+             "    throw new Error(`${label}\\n  at ${location}`, { cause: error })"
+             "  }"
+             "}"]))
+
+(defmethod fw/render-step :javascript/node-test [config step]
+  (str "await ghercljStep(" (js-string (gen/step-label step)) ", "
+       (js-string (gen/step-location config step)) ", () => "
+       (generate-step-call step) ")"))
 
 (defn- source->spec-filename [source]
   (-> source
@@ -83,7 +99,7 @@
         top-lines (concat [(str "// generated from " source)
                            "import test from 'node:test'"]
                           helper-imports)]
-    (str/join "\n" top-lines)))
+    (str (str/join "\n" top-lines) "\n\n" step-runner)))
 
 (defmethod fw/wrap-feature :javascript/node-test
   [_config _feature-name scenario-blocks]
@@ -98,7 +114,7 @@
         bg-calls (:rendered-steps background)
         step-calls (:rendered-steps scenario)
         body-lines (concat setup-lines bg-calls step-calls)]
-    (str "test(" (js-string (:scenario scenario)) ", () => {\n"
+    (str "test(" (js-string (:scenario scenario)) ", async () => {\n"
          (str/join "\n" (map #(str "  " %) body-lines)) "\n"
          "})")))
 

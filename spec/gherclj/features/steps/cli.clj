@@ -6,7 +6,9 @@
              [gherclj.config :as config]
              [clojure.edn :as edn]
              [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.java.shell :as shell]
+            [clojure.string :as str]
+            [gherclj.framework :as fw]))
 
 (helper! gherclj.features.steps.cli)
 
@@ -36,7 +38,7 @@
     (loop [remaining args
            rewritten []
            seen #{}]
-      (if-let [token (first remaining)]
+      (if-let [token (when-not (= "--" (first remaining)) (first remaining))]
         (if (#{"-f" "--features-dir" "-e" "--edn-dir" "-o" "--output-dir"} token)
           (let [value (second remaining)
                  path (case token
@@ -50,14 +52,29 @@
         (let [missing-features? (not (or (contains? seen "-f") (contains? seen "--features-dir")))
               missing-edn? (not (or (contains? seen "-e") (contains? seen "--edn-dir")))
               missing-output? (not (or (contains? seen "-o") (contains? seen "--output-dir")))]
-          (cond-> rewritten
-            missing-features? (into ["-f" "features"])
-            missing-edn? (into ["-e" (str (io/file base-dir "target/gherclj/edn"))])
-            missing-output? (into ["-o" (str (io/file base-dir "target/gherclj/generated"))])))))
+          ;; Defaults go before any `--`: what follows it belongs to the runner.
+          (-> (cond-> rewritten
+                missing-features? (into ["-f" "features"])
+                missing-edn? (into ["-e" (str (io/file base-dir "target/gherclj/edn"))])
+                missing-output? (into ["-o" (str (io/file base-dir "target/gherclj/generated"))]))
+              (into remaining)))))
     args))
 
 (defn- with-sandbox-defaults [args]
   (rewrite-sandbox-path-options args))
+
+(defn- run-process-captured!
+  "Stands in for fw/run-process! while a scenario runs gherclj: the runner
+   (node, tsx, …) writes to *out* and *err*, which the step captures,
+   instead of straight to the terminal."
+  [cmd]
+  (let [{:keys [exit out err]} (apply shell/sh (map str cmd))]
+    (print out)
+    (flush)
+    (binding [*out* *err*]
+      (print err)
+      (flush))
+    exit))
 
 (defn run-gherclj! [args]
   (let [arg-vec (mapv #(str/replace % #"\\\"" "\"") (str/split args #"\s+"))
@@ -78,7 +95,8 @@
                 stderr (java.io.StringWriter.)
                 exit-code (binding [*out* stdout *err* stderr]
                             (try
-                              (with-redefs [config/raw-config (fn [& _] file-config)]
+                              (with-redefs [config/raw-config (fn [& _] file-config)
+                                            fw/run-process! run-process-captured!]
                                 (main/run run-args))
                               (catch RuntimeException e
                                 (binding [*out* *err*]

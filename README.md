@@ -434,6 +434,34 @@ Given the door:
 
 The generated Java, C# and Rust specs import `java.util.Map`, `System.Collections.Generic` and `std::collections::HashMap` when a feature uses a row table. The maps carry no feature lines, since a line key could collide with a word. A Bash helper reads each line as for a column table: `IFS=$'\x1f' read -r -a cells <<< "$line"$'\x1f'` gives the word in `cells[0]` and the value in `cells[1]`, so a value may hold `=`.
 
+### Asynchronous steps (JavaScript and TypeScript)
+
+A JavaScript or TypeScript helper may return a promise. Each generated scenario is an `async` test that awaits every step in order: a step starts only when the one before it has settled. A helper that returns a plain value works unchanged, because `await` of a value that is not a promise just gives back the value. Each step goes through `ghercljStep`, which is defined once at the top of every generated spec:
+
+```js
+async function ghercljStep(label, location, call) {
+  try {
+    return await call()
+  } catch (error) {
+    throw new Error(`${label}\n  at ${location}`, { cause: error })
+  }
+}
+
+test('Opening, then closing', async () => {
+  // When the door opens slowly  (door.feature:3)
+  await ghercljStep('When the door opens slowly', 'door.feature:3', () => door.openSlowly())
+  // Then the door log should be "opened"  (door.feature:4)
+  await ghercljStep('Then the door log should be "opened"', 'door.feature:4', () => door.logShouldBe('opened'))
+})
+```
+
+When a step throws or its promise rejects, the scenario fails at that step and the remaining steps do not run. The report opens with the step and its feature line, and the original error (its message, stack and any assertion diff) follows as `[cause]`. That holds even for a promise rejected from a timer or a callback, which is where database drivers and HTTP clients create their errors: there, JavaScript's own stack no longer reaches the generated call.
+
+- **Timeouts.** node:test has no timeout by default, so a step that never settles hangs the run. Pass one through, for example `-- --test-timeout=5000` (see [Framework passthrough options](#framework-passthrough-options)). A timed-out scenario is reported by name as cancelled (`'test timed out after 5000ms'`). The report does not say which step was waiting. Node also does not stop timers or sockets the hung helper started, so they can keep the process alive after the timeout.
+- **Types.** In TypeScript, a helper typed `void` and one typed `Promise<void>` both type-check under `await`. `ghercljStep` passes `cause` to `Error`, which TypeScript knows from `lib` `es2022` on (Node 16.9+ supports it). That matters only if you type-check the generated specs; tsx does not type-check.
+- **Lint.** Generated specs are not meant to be linted. A rule such as `@typescript-eslint/await-thenable` flags the `await` of a synchronous helper, so keep `target/gherclj/generated` out of your lint configuration.
+- **Setup lines are yours.** gherclj leaves `describe-setup!`, `file-setup!` and `scenario-setup!` strings as you wrote them. A JavaScript `scenario-setup!` line now sits inside an `async` test body, so it may use `await`.
+
 ## Configuration
 
 gherclj reads configuration from `gherclj.edn` (project root or classpath), with CLI flags as overrides.
@@ -497,6 +525,12 @@ clj -M -m gherclj.main -- -f documentation -c -P
 ```
 
 CLI `--` arguments override `:framework-opts` from the config file.
+
+For `:javascript/node-test` and `:typescript/node-test` the options go to `node --test` (or `tsx --test`) before the spec files. node:test has no timeout by default, so a step whose promise never settles hangs the run; give it one:
+
+```bash
+clj -M -m gherclj.main -F javascript/node-test -- --test-timeout=5000
+```
 
 ### Useful speclj options
 
@@ -825,8 +859,9 @@ bb parse      # Parse .feature files → EDN IR (writes to disk; explicit two-st
 bb generate   # Generate spec files from EDN (reads disk; pair with `bb parse`)
 bb spec       # Run unit specs, except those tagged :slow
 bb spec-slow  # Run only the :slow unit specs: compile checks for Go, Java, C# and Rust (each pending when its toolchain is missing)
-bb features   # Run feature specs (in-memory parse + generate + execute, excludes @wip by default)
-bb test       # Run all tests, slow specs included
-bb test-all   # Run every spec and feature run under both bb and clj, slow specs included
+bb features   # Run feature specs (in-memory parse + generate + execute, excludes @wip and @slow by default)
+bb features-slow  # Run only the @slow feature specs (they start node, tsx, … ; node must be on the PATH)
+bb test       # Run all tests, slow specs and slow features included
+bb test-all   # Run every spec and feature run under both bb and clj, slow specs and slow features included
 bb clean      # Remove generated files
 ```

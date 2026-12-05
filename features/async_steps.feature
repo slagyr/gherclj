@@ -1,4 +1,3 @@
-@wip
 Feature: Asynchronous steps
 
   A TypeScript or JavaScript helper may return a promise. The generated

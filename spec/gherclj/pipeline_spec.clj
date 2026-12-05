@@ -378,7 +378,7 @@
 
           (should (.exists (io/file output-dir "auth_test.js")))
           (let [content (slurp (io/file output-dir "auth_test.js"))]
-            (should (str/includes? content "test('User can log in', () => {"))
+            (should (str/includes? content "test('User can log in', async () => {"))
             (should (str/includes? content "import test from 'node:test'")))
           (finally (cleanup features-dir edn-dir output-dir)))))
 

@@ -205,6 +205,14 @@ gherclj features/adventure/dragon_cave.feature \
 
 Feature paths and location selectors combine with normal options like `-f`, `-e`, `-o`, and tag filters.
 
+## Asynchronous Helpers (JavaScript and TypeScript)
+
+With `:javascript/node-test` or `:typescript/node-test`, a helper may be `async` or return a promise. The generated scenario awaits every step in order through `ghercljStep`, so a Then sees everything the steps before it did. A rejection fails the scenario at that step, and the report names the step and its feature line. Synchronous helpers need no change.
+
+- Return the promise, or `await` it inside an `async` helper. A promise started and dropped (fire and forget) is not awaited by anyone, and its failure is lost.
+- Pass a runner timeout so a hung step cannot hang the run: `gherclj -F javascript/node-test -- --test-timeout=5000`. node:test has none by default.
+- Keep `target/gherclj/generated` out of lint. `@typescript-eslint/await-thenable` flags the `await` on synchronous helpers. If you type-check the generated specs, use `lib` es2022 or later; `ghercljStep` uses `Error`'s `cause` option.
+
 ## Reuse Before Inventing
 
 Before drafting a new `defgiven`/`defwhen`/`defthen`, run `gherclj steps`

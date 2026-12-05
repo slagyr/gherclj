@@ -8,6 +8,14 @@
 (ts/describe-setup! "let subject: typescript_app_steps.SampleAppSteps")
 (ts/describe-setup! "beforeEach(() => {\n  subject = new typescript_app_steps.SampleAppSteps()\n})")
 
+(def ^:private step-base {:type :when :text "it happens" :line 7})
+
+(defn- render [step]
+  (fw/render-step {:framework :typescript/node-test :_source "door.feature"} step))
+
+(defn- awaited [call]
+  (str "await ghercljStep('When it happens', 'door.feature:7', () => " call ")"))
+
 (describe "TypeScript node:test framework"
 
   (context "generate-preamble"
@@ -27,38 +35,56 @@
                                          [])]
         (should (str/includes? result "import { beforeEach, describe, test } from 'node:test'"))
         (should (str/includes? result "describe('Auth', () => {"))
-        (should-not (str/includes? result "let subject")))))
+        (should-not (str/includes? result "let subject"))))
+
+    (it "defines ghercljStep once, after the imports and before the describe block"
+      (let [result (fw/generate-preamble {:framework :typescript/node-test}
+                                         "features/auth.feature"
+                                         [])]
+        (should (str/includes? result (str "import { beforeEach, describe, test } from 'node:test'\n\n"
+                                           ts/step-runner
+                                           "\n\ndescribe('Auth', () => {")))
+        (should (str/includes? ts/step-runner "async function ghercljStep<T>(label: string, location: string, call: () => T | PromiseLike<T>): Promise<T> {"))
+        (should (str/includes? ts/step-runner "return await call()"))
+        (should (str/includes? ts/step-runner "throw new Error(`${label}\\n  at ${location}`, { cause: error })")))))
 
   (context "render-step with a row table"
 
     (it "passes the words and values as an object, escaping quotes and backslashes, no line keys"
-      (should= "door({\"heroes\": 'Finn, Sola', \"says\": 'say \"hi\" at C:\\\\door', \"it\": 'Finn\\'s'})"
-               (fw/render-step {:framework :typescript/node-test}
-                               {:name "door" :args []
-                                :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"] ["it" "Finn's"]]
-                                        :header-line 4 :row-lines [5 6]}
-                                :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"] ["it" "Finn's"]]}))))
+      (should= (awaited "door({\"heroes\": 'Finn, Sola', \"says\": 'say \"hi\" at C:\\\\door', \"it\": 'Finn\\'s'})")
+               (render (merge step-base
+                              {:name "door" :args []
+                               :table {:headers ["heroes" "Finn, Sola"] :rows [["says" "say \"hi\" at C:\\door"] ["it" "Finn's"]]
+                                       :header-line 4 :row-lines [5 6]}
+                               :row-table [["heroes" "Finn, Sola"] ["says" "say \"hi\" at C:\\door"] ["it" "Finn's"]]})))))
 
   (context "render-step with a table"
 
     (it "passes the table as a headers-and-rows map, as before"
-      (should= "acts('Finn', {\"headers\": ['does', 'to'], \"rows\": [['attacks', 'Grik']]})"
-               (fw/render-step {:framework :typescript/node-test}
-                               {:name "acts" :args ["Finn"] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}}))))
+      (should= (awaited "acts('Finn', {\"headers\": ['does', 'to'], \"rows\": [['attacks', 'Grik']]})")
+               (render (merge step-base {:name "acts" :args ["Finn"] :table {:headers ["does" "to"] :rows [["attacks" "Grik"]]}})))))
 
   (context "render-step"
 
     (it "renders a step as a camelCase method call"
-      (let [step {:name "subject.create-adventurer" :args ["alice"] :ns 'myapp.steps}]
-        (should= "subject.createAdventurer('alice')" (fw/render-step {:framework :typescript/node-test} step))))
+      (let [step (merge step-base {:name "subject.create-adventurer" :args ["alice"] :ns 'myapp.steps})]
+        (should= (awaited "subject.createAdventurer('alice')") (render step))))
 
     (it "renders a no-arg step with parentheses"
-      (let [step {:name "subject.enter-the-realm" :args [] :ns 'myapp.steps}]
-        (should= "subject.enterTheRealm()" (fw/render-step {:framework :typescript/node-test} step))))
+      (let [step (merge step-base {:name "subject.enter-the-realm" :args [] :ns 'myapp.steps})]
+        (should= (awaited "subject.enterTheRealm()") (render step))))
 
     (it "renders integer args as TypeScript literals"
-      (let [step {:name "subject.verify-outcome" :args [200] :ns 'myapp.steps}]
-        (should= "subject.verifyOutcome(200)" (fw/render-step {:framework :typescript/node-test} step)))))
+      (let [step (merge step-base {:name "subject.verify-outcome" :args [200] :ns 'myapp.steps})]
+        (should= (awaited "subject.verifyOutcome(200)") (render step))))
+
+    (it "awaits the call through ghercljStep, labelled with the step and its feature line"
+      (should= "await ghercljStep('Given the door opens slowly', 'door.feature:3', () => door.openSlowly())"
+               (render {:type :given :text "the door opens slowly" :line 3 :name "door.open-slowly" :args []})))
+
+    (it "escapes quotes in the step label"
+      (should= "await ghercljStep('When Finn\\'s door opens', 'door.feature:4', () => door.open())"
+               (render {:type :when :text "Finn's door opens" :line 4 :name "door.open" :args []}))))
 
   (context "wrap-scenario"
 
@@ -67,7 +93,7 @@
                       :rendered-steps ["seedUser('alice')"
                                        "logIn()"]}
             result (fw/wrap-scenario {:framework :typescript/node-test} scenario nil)]
-        (should (str/includes? result "test('User can log in', () => {"))
+        (should (str/includes? result "test('User can log in', async () => {"))
         (should (str/includes? result "seedUser('alice')"))
         (should (str/includes? result "logIn()"))))
 

@@ -109,6 +109,11 @@
     (io/make-parents target)
     (spit target doc-string)))
 
+(defn write-sandbox-file! [path doc-string]
+  (let [target (io/file base-dir (strip-quotes path))]
+    (io/make-parents target)
+    (spit target doc-string)))
+
 (defn parse-stage-has-run! []
   (let [output (with-out-str (pipeline/parse! (pipeline-config)))]
     (g/assoc! :pipeline-output output)))
@@ -227,6 +232,9 @@
 
 (defgiven "the feature {name:string} contains:" pipeline/write-feature-content!
   "Writes content to :pipeline-dir/{name}. Requires 'a features directory containing' to have run first.")
+
+(defgiven "the file {path:string} contains:" pipeline/write-sandbox-file!
+  "Writes the doc-string to path under the sandbox root (beside features/), e.g. a helper module or package.json.")
 
 (defgiven "the parse stage has run" pipeline/parse-stage-has-run!
   "Runs the parse stage silently (stdout suppressed). Use as a Given prerequisite, not as the When step under test.")

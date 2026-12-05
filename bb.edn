@@ -37,12 +37,12 @@
                  :requires ([speclj.main :as speclj])
                  :task     (speclj/-main "-c" "spec/gherclj" "-s" "src" "-t" "slow")}
 
-  features      {:doc      "Run feature specs (parse, generate, execute)"
+  features      {:doc      "Run feature specs (parse, generate, execute), except those tagged @slow"
                  :requires ([gherclj.main :as main])
                  :task     (let [has-tag? (some #{"-t" "--tag"} *command-line-args*)
                                   args (if has-tag?
                                          *command-line-args*
-                                         (concat ["-t" "~wip"] *command-line-args*))]
+                                         (concat ["-t" "~wip" "-t" "~slow"] *command-line-args*))]
                               (apply main/-main args))}
 
   feature-docs  {:doc      "Run feature specs with documentation reporter"
@@ -53,17 +53,21 @@
                  :requires ([gherclj.main :as main])
                  :task     (main/-main "-t" "slow" "-t" "~wip" "--" "-f" "documentation" "-P")}
 
-  features-ct   {:doc      "Run feature specs with clojure.test"
+  features-ct   {:doc      "Run feature specs with clojure.test, except those tagged @slow"
                  :requires ([gherclj.main :as main])
                  :task     (let [has-tag? (some #{"-t" "--tag"} *command-line-args*)
                                   args (if has-tag?
                                          (concat ["-F" "clojure/test"] *command-line-args*)
-                                         (concat ["-F" "clojure/test" "-t" "~wip"] *command-line-args*))]
+                                         (concat ["-F" "clojure/test" "-t" "~wip" "-t" "~slow"] *command-line-args*))]
                               (apply main/-main args))}
 
-  test          {:doc  "Run all tests (unit specs, feature specs, then slow unit specs)"
+  features-ct-slow {:doc      "Run only the @slow feature specs, with clojure.test"
+                    :requires ([gherclj.main :as main])
+                    :task     (main/-main "-F" "clojure/test" "-t" "slow" "-t" "~wip")}
+
+  test          {:doc  "Run all tests (unit specs, feature specs, slow feature specs, then slow unit specs)"
                  ;; speclj ends a passing run by throwing :babashka/exit 0; carry on past it.
-                 :task (doseq [t ['spec 'features 'spec-slow]]
+                 :task (doseq [t ['spec 'features 'features-slow 'spec-slow]]
                          (try (run t)
                               (catch Throwable e
                                 (when-not (= 0 (:babashka/exit (ex-data e)))
@@ -126,6 +130,11 @@
                          (run! "clj -M:features" (fn [] (clojure "-M:features")))
                          (run! "bb features-ct" (fn [] (run 'features-ct)))
                          (run! "clj -M:features-ct" (fn [] (clojure "-M:features-ct")))
+                         ;; @slow features (they start node, tsx, …) after the everyday ones.
+                         (run! "bb features-slow" (fn [] (run 'features-slow)))
+                         (run! "clj -M:features-slow" (fn [] (clojure "-M:features-slow")))
+                         (run! "bb features-ct-slow" (fn [] (run 'features-ct-slow)))
+                         (run! "clj -M:features-ct-slow" (fn [] (clojure "-M:features-ct-slow")))
                          ;; Slow specs last: a second speclj run in this process reloads
                          ;; the spec files and registers their steps twice, which would
                          ;; make the in-process feature runs above see ambiguous steps.

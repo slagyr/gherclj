@@ -10,9 +10,13 @@
    :spec-slow   {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
                  :main-opts  ["-m" "speclj.main" "-c" "spec/gherclj" "-s" "src" "-t" "slow"]}
    :features    {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "gherclj.main" "-t" "~wip"]}
+                 :main-opts  ["-m" "gherclj.main" "-t" "~wip" "-t" "~slow"]}
    :features-ct {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
-                 :main-opts  ["-m" "gherclj.main" "-F" "clojure/test" "-t" "~wip"]}
+                 :main-opts  ["-m" "gherclj.main" "-F" "clojure/test" "-t" "~wip" "-t" "~slow"]}
+   :features-slow {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
+                   :main-opts  ["-m" "gherclj.main" "-t" "slow" "-t" "~wip"]}
+   :features-ct-slow {:extra-deps {speclj/speclj {:mvn/version "3.13.0"}}
+                      :main-opts  ["-m" "gherclj.main" "-F" "clojure/test" "-t" "slow" "-t" "~wip"]}
   :cov         {:extra-deps {cloverage/cloverage {:mvn/version "1.2.4"}
                              speclj/speclj       {:mvn/version "3.13.0"}}
                 :main-opts  ["-m" "speclj.cloverage" "--" "-p" "src" "-s" "spec" "--ns-exclude-regex" "gherclj\\.features\\.steps\\..*"]}

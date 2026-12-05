@@ -2,7 +2,8 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [gherclj.core]
-            [gherclj.framework :as fw]))
+            [gherclj.framework :as fw]
+            [gherclj.generator :as gen]))
 
 (defonce file-setup-registry (atom {}))
 (defonce describe-setup-registry (atom {}))
@@ -47,8 +48,23 @@
         args-str (str/join ", " (map ts-literal all-args))]
     (str (ts-method name) "(" args-str ")")))
 
-(defmethod fw/render-step :typescript/node-test [_config step]
-  (generate-step-call step))
+(def step-runner
+  "ghercljStep, emitted once per generated spec. It awaits a step's call, so
+   a helper may return a promise, and rethrows any failure as an error that
+   names the step and its feature line, the original kept as its cause."
+  (str/join "\n"
+            ["async function ghercljStep<T>(label: string, location: string, call: () => T | PromiseLike<T>): Promise<T> {"
+             "  try {"
+             "    return await call()"
+             "  } catch (error) {"
+             "    throw new Error(`${label}\\n  at ${location}`, { cause: error })"
+             "  }"
+             "}"]))
+
+(defmethod fw/render-step :typescript/node-test [config step]
+  (str "await ghercljStep(" (ts-string (gen/step-label step)) ", "
+       (ts-string (gen/step-location config step)) ", () => "
+       (generate-step-call step) ")"))
 
 (defn- source->spec-filename [source]
   (-> source
@@ -107,6 +123,8 @@
                           file-setup)]
     (str (str/join "\n" top-lines)
          "\n\n"
+         step-runner
+         "\n\n"
          "describe(" (ts-string feature-name) ", () => {\n"
          (when (seq describe-setup)
            (str/join "\n" (map #(indent-lines 2 %) describe-setup))))))
@@ -122,7 +140,7 @@
         body (->> (concat bg-calls step-calls)
                   (map #(str "    " %))
                   (str/join "\n"))]
-    (str "  test(" (ts-string (:scenario scenario)) ", () => {\n"
+    (str "  test(" (ts-string (:scenario scenario)) ", async () => {\n"
          body "\n"
          "  })")))
 
