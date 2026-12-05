@@ -165,3 +165,75 @@ Feature: Row tables and doc-strings
       | door.feature:3: "a game at the door:" takes a table |
       | Declared rows: heroes, telling, scenes              |
     And the exit code should be non-zero
+
+  # --- Doc-strings ---
+
+  Scenario: A doc-string reaches the helper as text
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          When Finn says:
+            \"\"\"
+            We go in together.
+            \"\"\"
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the output should contain "says got: We go in together."
+    And the exit code should be zero
+
+  Scenario: A declared doc-string step given none fails generation
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          When Finn says:
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:3: "{who} says:" takes a doc-string |
+      | Declared doc-string: the hero's words            |
+    And the exit code should be non-zero
+
+  Scenario: A declared doc-string step given a table fails generation
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          When Finn says:
+            | words |
+            | hi    |
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:4: "{who} says:" takes a doc-string, not a table |
+    And the exit code should be non-zero
+
+  Scenario: A declared table step given a doc-string fails generation
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          Given a game at the door:
+            \"\"\"
+            heroes: Finn
+            \"\"\"
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:4: "a game at the door:" takes a table, not a doc-string |
+    And the exit code should be non-zero
+
+  Scenario: A step that declares nothing takes a doc-string unchecked
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          Given the notes:
+            \"\"\"
+            anything at all
+            \"\"\"
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the output should contain "notes got: anything at all"
+    And the exit code should be zero
