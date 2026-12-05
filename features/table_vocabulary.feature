@@ -231,7 +231,7 @@ Feature: Table vocabulary
         What a hero does on their turn, one row per thing done.
         columns
           does *  what is done
-                  moves | attacks | dodges
+                  one of: moves | attacks | dodges
           to      a target or a square
           roll    the die to load
                   whole number
@@ -340,8 +340,8 @@ Feature: Table vocabulary
         columns
           sky  what the sky looks like from the door, which the narrator mentions when
                a scene opens outdoors
-               clear | cloudy | overcast | drizzle | rain | downpour | storm | fog |
-               mist | snow | sleet | hail | wind
+               one of: clear | cloudy | overcast | drizzle | rain | downpour | storm |
+               fog | mist | snow | sleet | hail | wind
       """
 
   Scenario: steps shows an int column with one-of as a whole number or its words
@@ -352,7 +352,7 @@ Feature: Table vocabulary
         How long is left.
         columns
           turns  turns left, or none
-                 whole number | none
+                 whole number, or one of: none
       """
 
   Scenario: steps <word> matches phrases and declared words, not descriptions or values
@@ -362,3 +362,31 @@ Feature: Table vocabulary
     Then the output should not contain "the weather:"
     When running gherclj with "-s gherclj.sample.table-steps steps drizzle"
     Then the output should not contain "the weather:"
+
+  @wip
+  Scenario: steps wraps a long step docstring at 80 characters
+    When running gherclj with "-s gherclj.sample.table-steps steps"
+    Then the catalog output should include:
+      """
+      the forecast is read  (table_steps.clj:
+        What the narrator says about tomorrow's weather when the party rests, which
+        changes nothing in the game but sets the mood for the next scene.
+      """
+
+  @wip
+  Scenario: A long list of allowed values in a generation problem wraps at 80 characters
+    Given the feature "battle.feature" contains:
+      """
+      Feature: Battle
+        Scenario: Setting out
+          Given the weather:
+            | sky     |
+            | thunder |
+      """
+    When running gherclj with "-f features -s gherclj.sample.table-steps"
+    Then the error output should contain lines:
+      | features/battle.feature:5: "thunder" is not allowed in column "sky" for "the weather:" |
+      | Allowed: clear, cloudy, overcast, drizzle, rain, downpour, storm, fog, mist,         |
+      | snow, sleet, hail, wind                                                               |
+    And the error output should not contain "mist, snow"
+    And the exit code should be non-zero

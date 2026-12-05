@@ -248,7 +248,7 @@ Feature: Row tables and doc-strings
         rows
           heroes *  who is at the door
           telling   how it is told
-                    full | streamlined | balanced
+                    one of: full | streamlined | balanced
           scenes    how long it runs
                     whole number
       """
