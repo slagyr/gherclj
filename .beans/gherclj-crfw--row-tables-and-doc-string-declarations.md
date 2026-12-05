@@ -4,10 +4,8 @@ title: Row tables and doc-string declarations
 status: completed
 type: feature
 priority: normal
-tags:
-    - unverified
 created_at: 2026-12-04T19:58:01Z
-updated_at: 2026-12-05T02:43:30Z
+updated_at: 2026-12-05T02:48:29Z
 blocked_by:
     - gherclj-a680
 ---
