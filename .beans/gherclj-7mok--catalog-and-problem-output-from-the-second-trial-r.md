@@ -1,11 +1,13 @@
 ---
 # gherclj-7mok
 title: Catalog and problem output from the second trial round, before 1.7.0
-status: todo
+status: completed
 type: bug
 priority: high
+tags:
+    - unverified
 created_at: 2026-12-05T04:04:53Z
-updated_at: 2026-12-05T04:04:53Z
+updated_at: 2026-12-05T04:12:06Z
 ---
 
 ## Problem
@@ -45,3 +47,17 @@ Approved 2026-12-05, Micah (decision 1). Expected catalog text changes in these 
 - `features/table_vocabulary.feature:334`: the weather values become `one of: …`, rewrapped (`storm |` now ends the first line).
 - `features/table_vocabulary.feature:347`: `whole number | none` becomes `whole number, or one of: none`.
 - `features/row_tables_and_doc_strings.feature:242`: `full | streamlined | balanced` becomes `one of: full | streamlined | balanced`.
+
+## Summary of Changes
+
+- **Values line marked.** `columns/column-lines` now shows `one of: a | b | c`, `whole number`, or `whole number, or one of: none`. `one of:` stays attached to the first value, so the line never breaks straight after the marker. In the `:int` case the line can break after `whole number,`. Continuation lines indent to the description column, as before. `steps` and `match` both get this through `column-lines`.
+- **Step docstrings wrap at 80 in `gherclj steps`** (`catalog/render-doc`), at their two-space indent, and the color is applied to each line. `match`'s `Doc:` line and the doc-string line are unchanged.
+- **Problem lists wrap at 80.** The new `columns/labelled-list` builds the `Allowed:`, `Declared columns:` and `Declared rows:` details. It breaks only after a comma, lines continuation lines up after the label, and counts `format-problem`'s two-space indent so that every printed line is at most 80 characters. `format-problem` takes that indent from a single shared constant.
+- **Load-time refusals.** A blank description (`""` or only spaces) throws the missing-description error, for `column` and `row`. So does a numeral in an `:int` word's `:one-of` (`column "turns": :one-of lists "3", which :int already allows`); this is checked after all options are parsed, so the order of `:int` and `:one-of` doesn't matter.
+- The `the forecast is read` fixture was added to `gherclj.sample.table-steps`, with a `forecast` helper. `@wip` was removed from the two scenarios.
+- Unit specs: blank description and int-one-of numeral for column and row (a numeral in a non-`:int` `:one-of` is still accepted); the marker and its wrapping (exact width, one past, marker kept with the first value, the `:int` with `:one-of` case); `labelled-list` exact width and one past; `Declared columns:`, `Declared rows:` and `Allowed:` wrapping from the checks; docstring exactly 80 and 81 characters, and color on each wrapped line. Existing `column-lines` and `match` expectations were updated for the marker; the exact-width value specs were resized because of it.
+- CHANGES (folded into the Unreleased declaration, `:int`/`:one-of` and catalog entries), README (catalog examples, the marker, the problem-wrapping example, the new load-time errors) and SKILL.md.
+
+Decisions not settled by the bean:
+- A step docstring is wrapped like a description: its whitespace, including any newlines in a multi-line docstring, collapses to single spaces, and paragraph breaks are not kept. An empty docstring no longer prints an empty indented line.
+- `labelled-list` with no items prints the label alone. The checks never produce this case.
