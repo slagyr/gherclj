@@ -104,3 +104,64 @@ Feature: Row tables and doc-strings
     Then the error output should contain lines:
       | door.feature:4: row "heroes" has 2 values, not one, for "a game at the door:" |
     And the exit code should be non-zero
+
+  Scenario: A value outside one-of fails generation and lists the allowed values
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          Given a game at the door:
+            | heroes  | Finn |
+            | telling | epic |
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:5: "epic" is not allowed in row "telling" for "a game at the door:" |
+      | Allowed: full, streamlined, balanced                                            |
+    And the exit code should be non-zero
+
+  Scenario: A value that is not a whole number in an int word fails generation
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          Given a game at the door:
+            | heroes | Finn |
+            | scenes | many |
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:5: "many" in row "scenes" is not a whole number for "a game at the door:" |
+    And the exit code should be non-zero
+
+  Scenario: An outline is checked after substitution, words included, and names the Examples row
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario Outline: Arrival
+          Given a game at the door:
+            | heroes    | Finn    |
+            | <setting> | <value> |
+          Examples:
+            | setting | value |
+            | scenes  | 3     |
+            | turns   | 2     |
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:9: unknown row "turns" for "a game at the door:" (table row at line 5) |
+    And the error output should not contain "door.feature:8"
+    And the exit code should be non-zero
+
+  Scenario: A declared row step given no table fails generation
+    Given the feature "door.feature" contains:
+      """
+      Feature: Door
+        Scenario: Arrival
+          Given a game at the door:
+      """
+    When running gherclj with "-f features -s gherclj.sample.row-steps"
+    Then the error output should contain lines:
+      | door.feature:3: "a game at the door:" takes a table |
+      | Declared rows: heroes, telling, scenes              |
+    And the exit code should be non-zero
