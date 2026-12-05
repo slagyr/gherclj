@@ -91,6 +91,43 @@
         (should= 5 (:header-line table))
         (should= [6 7] (:row-lines table))))
 
+    (it "keeps the cells as written when dropping comment columns changes the table"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Tables\n"
+                      "\n"
+                      "  Scenario: A row table\n"
+                      "    Given the door:\n"
+                      "      | color  | #fff |\n"
+                      "      | scenes | 3    |\n"))
+            table (:table (first (:steps (first (:scenarios ir)))))]
+        (should= ["color"] (:headers table))
+        (should= [["scenes"]] (:rows table))
+        (should= [["color" "#fff"] ["scenes" "3"]] (:raw-cells table))))
+
+    (it "keeps the cells as written when a row is wider or narrower than the header"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Tables\n"
+                      "\n"
+                      "  Scenario: A ragged table\n"
+                      "    Given the door:\n"
+                      "      | heroes | Finn |\n"
+                      "      | scenes | 3 | 4 |\n"
+                      "      | says |\n"))
+            table (:table (first (:steps (first (:scenarios ir)))))]
+        (should= [["scenes" "3"] ["says" ""]] (:rows table))
+        (should= [["heroes" "Finn"] ["scenes" "3" "4"] ["says"]] (:raw-cells table))))
+
+    (it "keeps no separate cells when every line fits the header"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Tables\n"
+                      "\n"
+                      "  Scenario: Plain\n"
+                      "    Given users:\n"
+                      "      | name  | role  |\n"
+                      "      | alice | admin |\n"))
+            table (:table (first (:steps (first (:scenarios ir)))))]
+        (should-not (contains? table :raw-cells))))
+
     (it "keeps a table whose headers are all ordinary words unchanged"
       (let [ir (parser/parse-feature
                  (str "Feature: Tables\n"
@@ -223,6 +260,17 @@
                       "      \"\"\"\n"))]
         (should= "line one\nline two\nline three"
                  (:doc-string (first (:steps (first (:scenarios ir))))))))
+
+    (it "records the feature line of the doc-string's opening quotes"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Docs\n"
+                      "\n"
+                      "  Scenario: Has doc-string\n"
+                      "    Given a document:\n"
+                      "      \"\"\"\n"
+                      "      Hello\n"
+                      "      \"\"\"\n"))]
+        (should= 5 (:doc-string-line (first (:steps (first (:scenarios ir))))))))
 
     (it "does not add doc-string to steps without one"
       (let [ir (parser/parse-feature
@@ -451,6 +499,21 @@
             table (:table (first (:steps (first (:scenarios ir)))))]
         (should= ["key" "actual"] (:headers table))
         (should= [["status" "sound"]] (:rows table))))
+
+    (it "substitutes placeholders in the cells as written, when the table keeps them"
+      (let [ir (parser/parse-feature
+                 (str "Feature: Tables\n"
+                      "\n"
+                      "  Scenario Outline: Arrive\n"
+                      "    Given the door:\n"
+                      "      | heroes    | #<who>  |\n"
+                      "      | <setting> | <value> |\n"
+                      "\n"
+                      "    Examples:\n"
+                      "      | who  | setting | value |\n"
+                      "      | Finn | scenes  | 3     |\n"))
+            table (:table (first (:steps (first (:scenarios ir)))))]
+        (should= [["heroes" "#Finn"] ["scenes" "3"]] (:raw-cells table))))
 
     (it "records the feature line of the Examples row each scenario came from"
       (let [ir (parser/parse-feature
